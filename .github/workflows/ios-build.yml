@@ -1,0 +1,97 @@
+name: iOS Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ios_bundle_id:
+        description: 'iOS Bundle Identifier (defaults to com.caudal.firefly)'
+        required: false
+        default: 'com.caudal.firefly'
+        type: string
+  push:
+    branches: [main, master]
+    paths:
+      - .github/workflows/ios-build.yml
+      - app.config.js
+      - src/**
+      - native/**
+      - plugins/**
+      - scripts/**
+      - integrations/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    name: Build Unsigned Caudal IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      IOS_BUNDLE_ID: ${{ inputs.ios_bundle_id || vars.IOS_BUNDLE_ID || 'com.caudal.firefly' }}
+      IOS_BUILD_NUMBER: ${{ github.run_number }}
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run pre-build checks
+        run: |
+          npm run lint
+          npx tsc --noEmit
+          npm run test:quick-access
+
+      - name: Verify standalone Scriptable widget
+        run: |
+          node scripts/generate-scriptable-widget.cjs --check
+          node scripts/test-scriptable-widget.cjs
+
+      - name: Generate native iOS project
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install CocoaPods dependencies
+        working-directory: ios
+        run: pod install
+
+      - name: Compile unsigned Caudal app
+        run: >-
+          xcodebuild -workspace ios/Caudal.xcworkspace
+          -scheme Caudal -configuration Release
+          -sdk iphoneos -destination 'generic/platform=iOS'
+          -derivedDataPath build/caudal CODE_SIGNING_ALLOWED=NO
+          CURRENT_PROJECT_VERSION=${{ github.run_number }} build
+
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/caudal-package/Payload
+          cp -R build/caudal/Build/Products/Release-iphoneos/Caudal.app build/caudal-package/Payload/
+          cd build/caudal-package
+          zip -qr ../caudal-unsigned.ipa Payload
+
+      - name: Verify app bundle and extension metadata
+        run: >-
+          python3 scripts/verify-ios-probe.py build/caudal-unsigned.ipa
+          --app-id "$IOS_BUNDLE_ID"
+          --widget-id "$IOS_BUNDLE_ID.quickaccess"
+          --scheme caudal
+
+      - name: Upload unsigned IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: caudal-unsigned
+          path: build/caudal-unsigned.ipa
+          retention-days: 7

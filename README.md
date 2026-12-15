@@ -1,0 +1,103 @@
+<div align="center">
+  <img alt="Caudal icon" src="src/images/icon-caudal.png" width="128" height="128" />
+  <h1>Caudal</h1>
+  <p><strong>Modern, Privacy-First iOS Client for Firefly III</strong></p>
+
+  <p>
+    <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/License-GPL--3.0-10B981?style=for-the-badge" /></a>
+    <img alt="Platform: iOS" src="https://img.shields.io/badge/Platform-iOS%2017%2B-0B0C10?style=for-the-badge&logo=apple&logoColor=white" />
+    <img alt="Expo SDK" src="https://img.shields.io/badge/Expo-SDK%2054-0B0C10?style=for-the-badge&logo=expo&logoColor=white" />
+    <img alt="Privacy: Zero Telemetry" src="https://img.shields.io/badge/Telemetry-Zero-10B981?style=for-the-badge" />
+  </p>
+</div>
+
+---
+
+**Caudal** is a self-hosted, zero-telemetry iOS mobile client for [Firefly III](https://github.com/firefly-iii/firefly-iii). Designed with an Obsidian + Emerald calm-fintech aesthetic and native iOS ergonomics, Caudal connects directly to your own Firefly III instance—no cloud intermediary, no analytics, and no crash trackers.
+
+## Core Features
+
+- **Obsidian + Emerald Calm Fintech Design** — High-contrast dark-first surfaces (`#0B0C10`), emerald accents, tabular numerals, and Liquid Glass navigation built for daily financial clarity.
+- **3-Second Transaction Entry** — Quick account and category chips, reusable Quick Access templates, and live inline math expressions (e.g., `42.50 + 18.00 / 2`) so logging an expense takes seconds.
+- **Accurate Net Worth & Credit Card Accounting** — Correctly accounts for credit cards (`ccAsset` with `virtual_balance` / available credit vs. statement debt) and separates liabilities from liquid assets.
+- **Multi-Currency Safety** — Keeps balances and totals grouped by currency using exact decimal arithmetic without silently mixing currencies.
+- **Couples Shared Household Fund** — Connect a dedicated shared Firefly III household account alongside your personal ledger, strictly isolated so shared balances never distort your personal Net Worth.
+- **Encrypted Offline Queue & Face ID Privacy Screen** — Queued offline transactions are encrypted at rest with **XChaCha20-Poly1305** using keys stored in the **iOS Keychain**, paired with Face ID / Touch ID app lock and balance masking.
+- **Apple Pay iOS Shortcuts (Direct HTTPS)** — Automatically log Apple Pay taps straight to your Firefly III `/api/v1/transactions` endpoint over HTTPS—no VPN or always-on desktop required.
+- **Native Widgets & App Intents** — Launch pre-filled transactions from Home Screen widgets, iOS Shortcuts, or an optional standalone Scriptable widget.
+- **Automated Firefly III API Backups** — Includes a zero-dependency Python backup utility (`scripts/finance/backup_firefly.py`) with atomic writes, strict `0600` permissions, and `systemd` timer support.
+
+---
+
+## Quick Start (iPhone)
+
+### Option 1: Build with Xcode (macOS)
+
+```bash
+git clone https://github.com/<your-org>/caudal.git
+cd caudal
+npm ci
+
+# Generate the iOS project with your Bundle ID (default: com.caudal.firefly)
+IOS_BUNDLE_ID=com.caudal.firefly npx expo prebuild --platform ios --no-install
+cd ios && pod install && cd ..
+
+# Open in Xcode to sign and run on your iPhone
+open ios/Caudal.xcworkspace
+```
+
+### Option 2: Build via GitHub Actions & Sideload with `xtool` (Linux / macOS)
+
+1. Trigger the **iOS Build** workflow (`.github/workflows/ios-build.yml`) to produce an unsigned `caudal-unsigned.ipa` artifact (no Apple or Firefly credentials are ever sent to CI).
+2. Download `caudal-unsigned.ipa` into `artifacts/` and install it onto your iPhone over USB using `xtool`:
+
+```bash
+bash scripts/ios-personal-install.sh artifacts/caudal-unsigned.ipa
+```
+
+3. For fast JS/UI iterations from Linux without waiting on a macOS runner, rebuild the Hermes bundle and re-sign locally:
+
+```bash
+bash scripts/build-and-install-ios.sh
+```
+
+See [docs/ios-setup.md](docs/ios-setup.md) for full signing, `IOS_BUNDLE_ID`, App Intents, and multi-device Wi-Fi renewal instructions.
+
+---
+
+## Documentation
+
+| Guide | Description |
+| --- | --- |
+| [iOS Setup & Sideloading](docs/ios-setup.md) | Xcode & `xtool` signing, `IOS_BUNDLE_ID=com.caudal.firefly`, widgets, Shortcuts, and Wi-Fi auto-renewal |
+| [Shared Household & Apple Pay Setup](docs/household-setup.md) | Isolated shared Firefly III household account setup and direct-HTTPS Apple Pay Shortcuts |
+| [Firefly III Backups](docs/firefly-backup.md) | Automated encrypted-permission API snapshots, `systemd` / Docker scheduling, and DB restore |
+| [Authentication Help](.github/HELP.md) | Connecting via OAuth2 (`caudal://redirect`) or Personal Access Tokens |
+
+---
+
+## Development & Verification
+
+```bash
+npm run lint
+npx tsc --noEmit
+npm run test:unit
+npm run test:quick-access
+python3 -m unittest scripts/finance/test_backup_firefly.py -v
+bash scripts/tests/test-ios-signing-record.sh
+python3 scripts/tests/test-prepare-xtool-ipa.py
+```
+
+---
+
+## Privacy & Security
+
+- **Direct-to-server only:** Caudal communicates exclusively with the Firefly III URL you configure.
+- **No telemetry:** Zero analytics, zero crash reporting SDKs, and no third-party tracking.
+- **Keychain & encryption:** OAuth tokens and Personal Access Tokens are stored in the iOS Keychain; offline queued entries are encrypted with XChaCha20-Poly1305.
+
+---
+
+## License
+
+Caudal is licensed under the **GNU General Public License v3.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE) for details.

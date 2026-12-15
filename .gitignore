@@ -1,0 +1,80 @@
+node_modules/**/*
+.expo/
+.expo-shared/
+npm-debug.*
+*.jks
+*.p12
+*.key
+*.mobileprovision
+/.tmp/
+eas.json
+.dccache
+eslint-results.sarif
+
+# Xcode
+#
+build/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata
+*.xccheckout
+*.moved-aside
+DerivedData
+*.hmap
+*.ipa
+*.xcuserstate
+project.xcworkspace
+
+# node.js
+#
+node_modules/
+.tools/
+__pycache__/
+npm-debug.log
+yarn-error.log
+
+# BUCK
+buck-out/
+\.buckd/
+*.keystore
+!debug.keystore
+
+# Bundle artifacts
+*.jsbundle
+
+# Playwright Test Artifacts
+playwright-report/
+test-results/
+
+# CocoaPods
+/ios/
+
+# Android files
+/android/
+
+# Expo
+.expo/
+web-build/
+dist/
+.env
+
+# @end expo-cli
+service-account.json
+
+detox_test.sh
+artifacts/
+.DS_Store
+
+# Finanzas personales y extractos bancarios
+extractos/*
+!extractos/README.md
+*.pdf
+*.xlsx
+*.csv
+.env*

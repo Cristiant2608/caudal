@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master, feat/**]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gate:
+    name: Lint, Typecheck, Unit & Script Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Typecheck with TypeScript
+        run: npx tsc --noEmit
+
+      - name: Run Jest unit tests
+        run: npm run test:unit
+
+      - name: Run Quick Access tests
+        run: npm run test:quick-access
+
+      - name: Run Firefly backup unit tests
+        run: python3 -m unittest scripts/finance/test_backup_firefly.py -v
+
+      - name: Run iOS signing record tests
+        run: bash scripts/tests/test-ios-signing-record.sh
+
+      - name: Run xtool IPA staging tests
+        run: python3 scripts/tests/test-prepare-xtool-ipa.py

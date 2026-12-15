@@ -1,0 +1,21 @@
+Caudal — Privacy-First iOS Client for Firefly III
+
+Copyright (C) 2026 Caudal Contributors
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later
+version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License in LICENSE for full
+details.
+
+Attribution Notice
+------------------
+Caudal is a modified derivative work based on earlier GPL-3.0-licensed Firefly
+III mobile client software. Substantial modifications, architectural changes,
+new iOS native integrations, encryption, accounting logic, and visual redesigns
+have been made and are distributed under the GNU General Public License v3.0 in
+compliance with Section 5 of the GPL-3.0.
