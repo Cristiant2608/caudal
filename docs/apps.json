@@ -1,0 +1,48 @@
+{
+  "name": "Caudal",
+  "identifier": "com.caudal.firefly.source",
+  "subtitle": "Modern, privacy-first iOS client for Firefly III",
+  "description": "Official AltStore and SideStore source for Caudal, a self-hosted, zero-telemetry iOS client for Firefly III.",
+  "sourceURL": "https://raw.githubusercontent.com/Cristiant2608/caudal/main/docs/apps.json",
+  "website": "https://github.com/Cristiant2608/caudal",
+  "iconURL": "https://raw.githubusercontent.com/Cristiant2608/caudal/main/src/images/icon-caudal.png",
+  "tintColor": "#10B981",
+  "featuredApps": [
+    "com.caudal.firefly"
+  ],
+  "apps": [
+    {
+      "name": "Caudal",
+      "bundleIdentifier": "com.caudal.firefly",
+      "developerName": "Caudal",
+      "subtitle": "Modern, privacy-first iOS client for Firefly III",
+      "localizedDescription": "Caudal is a self-hosted, zero-telemetry iOS client for Firefly III designed with an Obsidian + Emerald calm-fintech aesthetic. Features 3-second transaction entry with inline math, a Credit Cards Hub with 1-tap payments, local iOS bill & monthly reminders, receipt photo attachments, Home & Lock Screen widgets, encrypted offline queuing (XChaCha20-Poly1305), and Face ID app lock.",
+      "iconURL": "https://raw.githubusercontent.com/Cristiant2608/caudal/main/src/images/icon-caudal.png",
+      "tintColor": "#10B981",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "1.1.0",
+          "date": "2026-12-16T16:35:00Z",
+          "localizedDescription": "1-Tap Uncategorized Triage, Firefly III Rule Preview & Editing, Receipt Photo Attachments, redesigned Obsidian + Emerald Lock Screen & Home Screen widgets, Native Share Sheet exports, and automated tag-based GitHub Releases.",
+          "downloadURL": "https://github.com/Cristiant2608/caudal/releases/download/v1.1.0/caudal-1.1.0-unsigned.ipa",
+          "size": 19846819,
+          "minOSVersion": "17.0",
+          "sha256": "bf46f9bcd41213476bd43a4e8d60573697c6368f197ce00d86a2fca63f6cdebb"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [
+          "keychain-access-groups"
+        ],
+        "privacy": {
+          "NSFaceIDUsageDescription": "Caudal uses Touch ID or Face ID to protect your financial data",
+          "NSLocalNetworkUsageDescription": "Caudal uses Local Network to connect to your Firefly III server",
+          "NSCameraUsageDescription": "Caudal uses the camera to capture receipts and attach them to Firefly III transactions",
+          "NSPhotoLibraryUsageDescription": "Caudal uses your photo library to attach receipts and invoices to Firefly III transactions"
+        }
+      }
+    }
+  ],
+  "news": []
+}

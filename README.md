@@ -15,6 +15,29 @@
 
 **Caudal** is a self-hosted, zero-telemetry iOS mobile client for [Firefly III](https://github.com/firefly-iii/firefly-iii). Designed with an Obsidian + Emerald calm-fintech aesthetic and native iOS ergonomics, Caudal connects directly to your own Firefly III instance—no cloud intermediary, no analytics, and no crash trackers.
 
+## What's New in v1.2.0
+
+- **AltStore / SideStore Automatic Source (`docs/apps.json`)** — Add Caudal's official source once in SideStore or AltStore to install and receive automatic updates on every GitHub Release.
+- **Credit Cards Hub with 1-Tap Payment** — Dedicated overview of all Firefly III credit card accounts with utilization, statement debt vs. available credit, and a 1-tap payment flow to settle balances cleanly.
+- **Local iOS Bill & Monthly Reminders** — On-device iOS notification reminders for upcoming Firefly III bills and monthly budget check-ins—completely local with zero external push servers.
+
+## Install via SideStore / AltStore (Auto-Updates)
+
+The easiest way to install Caudal on iPhone and get automatic updates on every release is through the official **SideStore / AltStore Source**:
+
+**Direct Source URL:**
+
+```text
+https://raw.githubusercontent.com/Cristiant2608/caudal/main/docs/apps.json
+```
+
+**1-Tap Add (open on your iPhone):**
+
+- **Add to SideStore:** [sidestore://source?url=https://raw.githubusercontent.com/Cristiant2608/caudal/main/docs/apps.json](sidestore://source?url=https://raw.githubusercontent.com/Cristiant2608/caudal/main/docs/apps.json)
+- **Add to AltStore:** [altstore://source?url=https://raw.githubusercontent.com/Cristiant2608/caudal/main/docs/apps.json](altstore://source?url=https://raw.githubusercontent.com/Cristiant2608/caudal/main/docs/apps.json)
+
+> **Manual setup:** In SideStore or AltStore, open **Sources → `+`**, paste the Direct Source URL above, and install **Caudal**. New releases are published automatically to `docs/apps.json` with verified IPA sizes and SHA-256 checksums.
+
 ## What's New in v1.1.0
 
 - **1-Tap Uncategorized Triage** — Quickly review and categorize uncategorized Firefly III transactions with single-tap category chips right from your dashboard.
@@ -115,6 +138,7 @@ npm run test:quick-access
 python3 -m unittest scripts/finance/test_backup_firefly.py -v
 bash scripts/tests/test-ios-signing-record.sh
 python3 scripts/tests/test-prepare-xtool-ipa.py
+node --test scripts/tests/test-generate-altsource.mjs
 ```
 
 ---

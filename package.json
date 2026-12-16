@@ -1,6 +1,6 @@
 {
   "name": "caudal",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "homepage": "https://github.com/Cristiant2608/caudal",
   "scripts": {
@@ -61,6 +61,7 @@
     "expo-linking": "~8.0.8",
     "expo-local-authentication": "~17.0.7",
     "expo-localization": "~17.0.7",
+    "expo-notifications": "~0.32.17",
     "expo-quick-actions": "^4.0.2",
     "expo-secure-store": "~15.0.7",
     "expo-status-bar": "~3.0.8",

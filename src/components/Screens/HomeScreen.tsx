@@ -49,6 +49,7 @@ import FinancialOverview from '../UI/FinancialOverview';
 import SureNetWorthCard from '../UI/SureNetWorthCard';
 import RecurringBillsHub from '../UI/RecurringBillsHub';
 import SavingsGoalsHub from '../UI/SavingsGoalsHub';
+import CreditCardsHub from '../UI/CreditCardsHub';
 import MiniSparkline from '../UI/MiniSparkline';
 
 const EXTRA_SCROLL_PADDING = 130;
@@ -144,6 +145,8 @@ function AssetsAccounts() {
       )}
     >
       <View style={{ paddingHorizontal: 16, paddingTop: 10, paddingBottom: 140 }}>
+        <CreditCardsHub accounts={accounts} />
+
         {/* Barra limpia de orden y filtro */}
         <View style={{
           flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12,

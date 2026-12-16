@@ -64,6 +64,9 @@ jobs:
       - name: Run xtool IPA staging tests
         run: python3 scripts/tests/test-prepare-xtool-ipa.py
 
+      - name: Run AltStore source generator tests
+        run: node --test scripts/tests/test-generate-altsource.mjs
+
   build-and-release:
     name: Build Unsigned IPA & Publish Release
     needs: quality-gate
@@ -162,3 +165,65 @@ jobs:
           files: |
             build/release/caudal-${{ steps.version.outputs.version }}-unsigned.ipa
             build/release/SHA256SUMS.txt
+
+      - name: Update AltStore / SideStore source manifest
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          IPA_NAME="caudal-${VERSION}-unsigned.ipa"
+          IPA_PATH="build/release/${IPA_NAME}"
+          IPA_SIZE="$(stat -f%z "$IPA_PATH" 2>/dev/null || wc -c < "$IPA_PATH" | tr -d ' ')"
+          IPA_SHA256="$(awk '{print $1}' build/release/SHA256SUMS.txt)"
+          DOWNLOAD_URL="https://github.com/${REPO}/releases/download/${TAG}/${IPA_NAME}"
+
+          # Seed from origin/main if available so previous versions on main are preserved
+          if git fetch origin main:refs/remotes/origin/main 2>/dev/null; then
+            if git cat-file -e origin/main:docs/apps.json 2>/dev/null; then
+              mkdir -p docs
+              git show origin/main:docs/apps.json > docs/apps.json
+            fi
+          fi
+
+          node scripts/generate-altsource.mjs \
+            --version "$VERSION" \
+            --download-url "$DOWNLOAD_URL" \
+            --size "$IPA_SIZE" \
+            --sha256 "$IPA_SHA256" \
+            --notes "Caudal ${TAG} release. See https://github.com/${REPO}/releases/tag/${TAG} for full changelog." \
+            --output docs/apps.json
+
+      - name: Upload docs/apps.json as GitHub Release asset
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          gh release upload "$TAG" docs/apps.json --clobber
+
+      - name: Commit and push updated docs/apps.json to main
+        continue-on-error: true
+        shell: bash
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git fetch origin main:refs/remotes/origin/main
+          WORKTREE_DIR="$(mktemp -d)"
+          trap 'git worktree remove --force "$WORKTREE_DIR" 2>/dev/null || rm -rf "$WORKTREE_DIR"' EXIT
+          git worktree add --detach "$WORKTREE_DIR" origin/main
+          mkdir -p "$WORKTREE_DIR/docs"
+          cp docs/apps.json "$WORKTREE_DIR/docs/apps.json"
+
+          cd "$WORKTREE_DIR"
+          if git diff --quiet -- docs/apps.json && [ -z "$(git ls-files --others --exclude-standard -- docs/apps.json)" ]; then
+            echo "docs/apps.json is unchanged on main; skipping commit."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/apps.json
+          git commit -m "chore(release): update AltStore source for ${TAG}"
+          git push origin HEAD:main

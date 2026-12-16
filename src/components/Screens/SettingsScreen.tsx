@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   Alert,
   Switch,
@@ -15,7 +15,15 @@ import { useAppAccess } from '../../lib/use-app-lock';
 
 import translate, { applyLocalePreference } from '../../i18n/locale';
 import { useThemeColors } from '../../lib/common';
-import { RootDispatch, RootState } from '../../store';
+import { RootDispatch, RootState, store } from '../../store';
+import {
+  buildReminderPlan,
+  cancelAllLocalReminders,
+  extractReminderBills,
+  extractReminderCreditCards,
+  requestReminderPermissions,
+  syncLocalReminders,
+} from '../../lib/local-reminders';
 import {
   AccentColorPreference,
   ColorSchemePreference,
@@ -164,6 +172,9 @@ export default function SettingsScreen({ navigation }: ScreenType) {
   const colorSchemePreference = useSelector((state: RootState) => state.configuration.colorSchemePreference || 'system');
   const languagePreference = useSelector((state: RootState) => state.configuration.languagePreference || 'system');
   const accentColorPreference = useSelector((state: RootState) => state.configuration.accentColorPreference || 'emerald');
+  const localRemindersEnabled = useSelector((state: RootState) => state.configuration.localRemindersEnabled ?? false);
+  const [remindersUpdating, setRemindersUpdating] = useState(false);
+  const remindersUpdatingRef = useRef(false);
 
   const {
     configuration: {
@@ -173,6 +184,70 @@ export default function SettingsScreen({ navigation }: ScreenType) {
   } = useDispatch<RootDispatch>();
 
   const { verifyChange } = useAppAccess();
+  const handleToggleLocalReminders = async (nextEnabled: boolean) => {
+    if (remindersUpdatingRef.current) return;
+    remindersUpdatingRef.current = true;
+    setRemindersUpdating(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch();
+
+    try {
+      if (!nextEnabled) {
+        await cancelAllLocalReminders();
+        dispatch.configuration.setLocalRemindersEnabled(false);
+        return;
+      }
+
+      const granted = await requestReminderPermissions();
+      if (!granted) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch();
+        dispatch.configuration.setLocalRemindersEnabled(false);
+        Alert.alert(
+          'Permisos de notificación requeridos',
+          'Activa las notificaciones para Caudal en Ajustes del dispositivo o verifica que esta compilación incluya notificaciones locales.',
+        );
+        return;
+      }
+
+      if (store.getState().bills.bills.length === 0) {
+        try {
+          await dispatch.bills.getBills();
+        } catch {
+          // Proceed with currently cached data when offline.
+        }
+      }
+
+      const latestState = store.getState();
+      const plan = buildReminderPlan({
+        bills: extractReminderBills(latestState.bills.bills),
+        creditCards: extractReminderCreditCards(latestState.accounts.accounts),
+      });
+      const result = await syncLocalReminders(plan);
+
+      if (!result.supported) {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch();
+        dispatch.configuration.setLocalRemindersEnabled(false);
+        Alert.alert(
+          'Recordatorios no disponibles',
+          'Esta compilación no incluye soporte nativo para notificaciones locales.',
+        );
+        return;
+      }
+
+      dispatch.configuration.setLocalRemindersEnabled(true);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch();
+      const countText = result.scheduled === 1
+        ? '1 recordatorio programado'
+        : `${result.scheduled} recordatorios programados`;
+      Alert.alert(
+        'Recordatorios locales activados',
+        `${countText} en este dispositivo. Nunca mostramos montos en la pantalla bloqueada.`,
+      );
+    } finally {
+      remindersUpdatingRef.current = false;
+      setRemindersUpdating(false);
+    }
+  };
+
   const bioAuthCallback = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch();
     if (await verifyChange()) {
@@ -554,7 +629,6 @@ export default function SettingsScreen({ navigation }: ScreenType) {
           icon={<Ionicons name="checkmark-circle-outline" size={17} color="#fff" />}
           iconBg="#10B981"
           label={translate('close_after_transaction')}
-          isLast
           rightElement={(
             <Switch
               thumbColor="#ffffff"
@@ -564,6 +638,21 @@ export default function SettingsScreen({ navigation }: ScreenType) {
                 dispatch.configuration.setCloseTransactionScreen(val);
               }}
               value={closeTransactionScreen}
+            />
+          )}
+        />
+        <SettingRow
+          icon={<Ionicons name="notifications-outline" size={17} color="#fff" />}
+          iconBg="#8B5CF6"
+          label="Recordatorios locales"
+          isLast
+          rightElement={(
+            <Switch
+              disabled={remindersUpdating}
+              thumbColor="#ffffff"
+              trackColor={{ false: '#767577', true: colors.primary }}
+              onValueChange={handleToggleLocalReminders}
+              value={localRemindersEnabled}
             />
           )}
         />

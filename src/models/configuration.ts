@@ -64,6 +64,7 @@ type ConfigurationStateType = {
   dismissedByScope: Record<string, string>
   dashboardBlockOrder: DashboardBlockId[]
   hiddenDashboardBlocks: DashboardBlockId[]
+  localRemindersEnabled: boolean
 }
 
 type FireflyIIIApiResponse = {
@@ -129,6 +130,7 @@ const INITIAL_STATE = {
   dismissedByScope: {},
   dashboardBlockOrder: DEFAULT_DASHBOARD_BLOCK_ORDER,
   hiddenDashboardBlocks: [],
+  localRemindersEnabled: false,
 } as ConfigurationStateType;
 
 export default createModel<RootModel>()({
@@ -312,6 +314,13 @@ export default createModel<RootModel>()({
         hiddenDashboardBlocks: exists
           ? current.filter((id) => id !== blockId)
           : [...current, blockId],
+      };
+    },
+
+    setLocalRemindersEnabled(state, localRemindersEnabled: boolean): ConfigurationStateType {
+      return {
+        ...state,
+        localRemindersEnabled,
       };
     },
 

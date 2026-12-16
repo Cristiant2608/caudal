@@ -30,7 +30,7 @@ export default {
     'ios',
     'android',
   ],
-  version: '1.1.0',
+  version: '1.2.0',
   orientation: 'portrait',
   updates: {
     enabled: !IS_PERSONAL && Boolean(process.env.EXPO_EAS_PROJECT_ID),
@@ -64,7 +64,7 @@ export default {
       usesNonExemptEncryption: false,
     },
     bundleIdentifier: resolveIosBundleIdentifier(),
-    buildNumber: IS_PERSONAL ? (process.env.PERSONAL_IOS_BUILD_NUMBER || '1') : '1.1.0',
+    buildNumber: IS_PERSONAL ? (process.env.PERSONAL_IOS_BUILD_NUMBER || '1') : '1.2.0',
   },
   android: {
     icon: './src/images/icon-caudal.png',
@@ -98,6 +98,7 @@ export default {
     'expo-asset',
     'expo-secure-store',
     'expo-localization',
+    'expo-notifications',
     './plugins/withAndroidManifest',
     './plugins/withQuickAccess',
     [
