@@ -1,4 +1,5 @@
 import React, {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -8,8 +9,10 @@ import {
   Alert, Keyboard, Platform, KeyboardAvoidingView, Pressable, ScrollView, Switch, ActivityIndicator, View,
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
+import axios from 'axios';
 import * as Haptics from 'expo-haptics';
 import * as Crypto from 'expo-crypto';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -31,8 +34,325 @@ import { queuedMovementSender, QueuedMovement } from '../../lib/queued-movement'
 import { enqueueOfflineTransaction, flushOfflineQueue, getOfflineQueue } from '../../lib/offline-queue';
 import { ExpenseSplitMode } from '../../lib/household-split';
 import { DEFAULT_HOUSEHOLD_CATEGORIES } from '../../lib/household-client';
+import {
+  fetchTransactionAttachments,
+  TransactionAttachment,
+  uploadTransactionAttachment,
+} from '../../lib/attachments';
 
 const EMPTY_SPLITS: TransactionSplitType[] = [];
+
+function resolveTransactionJournalId(
+  split: TransactionSplitType | undefined,
+  fallbackId: string,
+): string {
+  const record = split as unknown as {
+    transactionJournalId?: string | number;
+    // eslint-disable-next-line camelcase
+    transaction_journal_id?: string | number;
+  } | undefined;
+  return String(record?.transactionJournalId || record?.transaction_journal_id || fallbackId);
+}
+
+function formatAttachmentSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function TransactionAttachmentsCard({
+  transactionId,
+  transactionJournalId,
+}: {
+  transactionId: string;
+  transactionJournalId: string;
+}) {
+  const { colors } = useThemeColors();
+  const dispatch = useDispatch<RootDispatch>();
+  const backendURL = useSelector((state: RootState) => state.configuration.backendURL);
+  const [expanded, setExpanded] = useState(false);
+  const [attachments, setAttachments] = useState<TransactionAttachment[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const uploadingRef = useRef(false);
+
+  const loadAttachments = useCallback(async () => {
+    setLoadingList(true);
+    try {
+      const list = await fetchTransactionAttachments(
+        (params) => dispatch.configuration.apiFetch(params),
+        transactionId,
+      );
+      setAttachments(list);
+    } catch {
+      // Non-blocking: editing the transaction still works if attachments fail to load.
+    } finally {
+      setLoadingList(false);
+    }
+  }, [dispatch, transactionId]);
+
+  useEffect(() => {
+    let active = true;
+    const run = async () => {
+      setLoadingList(true);
+      try {
+        const list = await fetchTransactionAttachments(
+          (params) => dispatch.configuration.apiFetch(params),
+          transactionId,
+        );
+        if (active) setAttachments(list);
+      } catch {
+        // Non-blocking
+      } finally {
+        if (active) setLoadingList(false);
+      }
+    };
+    run();
+    return () => {
+      active = false;
+    };
+  }, [dispatch, transactionId]);
+
+  const handlePickAndUpload = async (source: 'camera' | 'gallery') => {
+    if (uploadingRef.current) return;
+
+    try {
+      const permission = source === 'camera'
+        ? await ImagePicker.requestCameraPermissionsAsync()
+        : await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+      if (!permission.granted) {
+        Alert.alert(
+          source === 'camera' ? 'Permiso de cámara requerido' : 'Permiso de galería requerido',
+          source === 'camera'
+            ? 'Activa el acceso a la cámara en los ajustes del dispositivo para fotografiar recibos.'
+            : 'Activa el acceso a tus fotos en los ajustes del dispositivo para adjuntar recibos.',
+        );
+        return;
+      }
+
+      const pickerResult = source === 'camera'
+        ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.8 })
+        : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8 });
+
+      if (pickerResult.canceled || !pickerResult.assets?.[0]?.uri) {
+        return;
+      }
+
+      const asset = pickerResult.assets[0];
+      const authHeader = String(
+        axios.defaults.headers.Authorization
+        || axios.defaults.headers.common?.Authorization
+        || '',
+      );
+
+      if (!backendURL || !authHeader) {
+        Alert.alert(
+          'No se pudo subir el recibo',
+          'Verifica tu conexión con Firefly III e inténtalo de nuevo.',
+        );
+        return;
+      }
+
+      uploadingRef.current = true;
+      setUploading(true);
+
+      const uploaded = await uploadTransactionAttachment(
+        backendURL,
+        authHeader,
+        transactionJournalId,
+        asset.uri,
+        asset.fileName || `recibo_${Date.now()}.jpg`,
+        asset.mimeType || 'image/jpeg',
+      );
+
+      setAttachments((prev) => [...prev, uploaded]);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch();
+      await loadAttachments();
+    } catch {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch();
+      Alert.alert(
+        'Error al subir recibo',
+        'No se pudo adjuntar la imagen en Firefly III. Verifica tu conexión e inténtalo de nuevo.',
+      );
+    } finally {
+      uploadingRef.current = false;
+      setUploading(false);
+    }
+  };
+
+  return (
+    <View
+      style={{
+        marginVertical: 8,
+        borderRadius: 16,
+        borderCurve: 'continuous',
+        backgroundColor: colors.tileBackgroundColor,
+        borderWidth: 1,
+        borderColor: colors.listBorderColor,
+        overflow: 'hidden',
+      }}
+    >
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => {
+          Haptics.selectionAsync().catch();
+          setExpanded((prev) => !prev);
+        }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          paddingHorizontal: 14,
+          minHeight: 48,
+          gap: 8,
+        }}
+      >
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            flex: 1,
+            gap: 8,
+          }}
+        >
+          <Ionicons name="receipt-outline" size={18} color={colors.primary} />
+          <AText fontSize={13} bold color={colors.text} numberOfLines={1}>
+            Recibos y adjuntos
+          </AText>
+          <View
+            style={{
+              paddingHorizontal: 7,
+              paddingVertical: 2,
+              borderRadius: 8,
+              backgroundColor: colors.backgroundColor,
+              minWidth: 24,
+              alignItems: 'center',
+            }}
+          >
+            {loadingList ? (
+              <ActivityIndicator size="small" color={colors.textSecondary} />
+            ) : (
+              <AText fontSize={11} bold tabular color={colors.textSecondary}>
+                {attachments.length}
+              </AText>
+            )}
+          </View>
+        </View>
+        <Ionicons
+          name={expanded ? 'chevron-up' : 'chevron-down'}
+          size={18}
+          color={colors.textSecondary}
+        />
+      </Pressable>
+
+      {expanded && (
+        <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 10 }}>
+          {attachments.length === 0 ? (
+            <AText fontSize={12} color={colors.textSecondary}>
+              {loadingList ? 'Cargando adjuntos…' : 'Sin recibos adjuntos todavía.'}
+            </AText>
+          ) : (
+            <View style={{ gap: 6 }}>
+              {attachments.map((att) => {
+                const sizeLabel = formatAttachmentSize(att.size);
+                return (
+                  <View
+                    key={`att-${att.id}`}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      backgroundColor: colors.backgroundColor,
+                      borderRadius: 10,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      gap: 8,
+                      borderWidth: 0.5,
+                      borderColor: colors.listBorderColor,
+                    }}
+                  >
+                    <Ionicons name="document-attach-outline" size={16} color={colors.textSecondary} />
+                    <AText fontSize={12} color={colors.text} numberOfLines={1} style={{ flex: 1 }}>
+                      {att.title || att.filename}
+                    </AText>
+                    {Boolean(sizeLabel) && (
+                      <AText fontSize={10} tabular color={colors.textSecondary}>
+                        {sizeLabel}
+                      </AText>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
+
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={uploading}
+              onPress={() => handlePickAndUpload('camera')}
+              style={({ pressed }) => ({
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: 40,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 10,
+                backgroundColor: colors.backgroundColor,
+                borderWidth: 1,
+                borderColor: colors.listBorderColor,
+                opacity: uploading || pressed ? 0.65 : 1,
+                gap: 6,
+              })}
+            >
+              {uploading ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons name="camera-outline" size={16} color={colors.primary} />
+              )}
+              <AText fontSize={12} bold color={colors.text}>
+                Cámara
+              </AText>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              disabled={uploading}
+              onPress={() => handlePickAndUpload('gallery')}
+              style={({ pressed }) => ({
+                flex: 1,
+                flexDirection: 'row',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minHeight: 40,
+                paddingHorizontal: 12,
+                paddingVertical: 8,
+                borderRadius: 10,
+                backgroundColor: colors.backgroundColor,
+                borderWidth: 1,
+                borderColor: colors.listBorderColor,
+                opacity: uploading || pressed ? 0.65 : 1,
+                gap: 6,
+              })}
+            >
+              {uploading ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <Ionicons name="images-outline" size={16} color={colors.primary} />
+              )}
+              <AText fontSize={12} bold color={colors.text}>
+                Galería
+              </AText>
+            </Pressable>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
 
 function MultipleTransactionSplitForm({
   isNew, splits, title, quick = false,
@@ -414,6 +734,12 @@ export default function TransactionForm({
       >
         {quick && <AText style={{ margin: 12 }} fontSize={14}>{translate('quick_access_review')}</AText>}
         <MultipleTransactionSplitForm isNew={id === '-1'} title={title} splits={splits} quick={quick} />
+        {id !== '-1' && !quick && (
+          <TransactionAttachmentsCard
+            transactionId={String(id)}
+            transactionJournalId={resolveTransactionJournalId(splits[0], String(id))}
+          />
+        )}
         {household.enabled && household.profileKey === scope && Boolean(household.householdUserId) && id === '-1' && currentSplitType === 'withdrawal' && (
           <View
             style={{

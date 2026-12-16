@@ -41,6 +41,7 @@ import { usePrivateNumberFormat } from '../../lib/use-private-number-format';
 import { getCategoryVisuals } from '../../lib/category-visuals';
 import { maskDescriptionForPrivacy } from '../../lib/whisper-analytics';
 import { cleanMerchantName } from '../../lib/merchant-cleaner';
+import { extractUncategorizedTransactions } from '../../lib/uncategorized-triage';
 import {
   compareMoneyToZero,
   formatCurrencyAmount,
@@ -56,6 +57,7 @@ import {
 import AFilterButton from '../UI/ALibrary/AFilterButton';
 import AButton from '../UI/ALibrary/AButton';
 import ADateFilterButton from '../UI/ALibrary/ADateFilterButton';
+import UncategorizedTriageModal from '../UI/UncategorizedTriageModal';
 
 const ITEM_HEIGHT = 60;
 
@@ -453,10 +455,13 @@ function RenderItemBase({
 
 const RenderItem = React.memo(RenderItemBase);
 
-function RenderHiddenItem({ handleOnPressCopy, handleOnPressDelete }) {
+function RenderHiddenItemBase({ handleOnPressCopy, handleOnPressDelete }: {
+  handleOnPressCopy: () => void;
+  handleOnPressDelete: () => void;
+}) {
   const { colors } = useThemeColors();
 
-  return useMemo(() => (
+  return (
     <AStackFlex row>
       <APressable
         style={{
@@ -499,8 +504,10 @@ function RenderHiddenItem({ handleOnPressCopy, handleOnPressDelete }) {
         </AStackFlex>
       </APressable>
     </AStackFlex>
-  ), [handleOnPressCopy, handleOnPressDelete, colors]);
+  );
 }
+
+const RenderHiddenItem = React.memo(RenderHiddenItemBase);
 
 const getFriendlyDate = (dateStr: string) => {
   if (!moment(dateStr, 'YYYY-MM-DD', true).isValid()) {
@@ -536,6 +543,7 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
   const [type, setType] = useState<'' | 'withdrawal' | 'deposit' | 'transfer'>('');
   const [currentCode, setCurrentCode] = useState('');
   const [hasLocalMutations, setHasLocalMutations] = useState(false);
+  const [triageVisible, setTriageVisible] = useState(false);
   const deletingIdsRef = useRef<Set<string>>(new Set());
 
   const accounts = useSelector((state: RootState) => state.accounts.accounts);
@@ -553,7 +561,7 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
     },
   } = useDispatch<RootDispatch>();
 
-  const onLoadMore = async () => {
+  const onLoadMore = useCallback(async () => {
     const payload: GetTransactionsPayload = {
       start,
       end,
@@ -563,8 +571,8 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
       search,
     };
     const effectTransactions = await getMoreTransactions(payload);
-    setTransactions([...transactions, ...effectTransactions]);
-  };
+    setTransactions((prev) => [...prev, ...effectTransactions]);
+  }, [start, end, type, currentCode, account, search, getMoreTransactions]);
 
   const onLoad = useCallback(async (overrideSearch?: string, overrideStart?: Date) => {
     const effectiveSearch = typeof overrideSearch === 'string' ? overrideSearch : search;
@@ -622,11 +630,11 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
     onLoad().catch();
   }, [type, currentCode, start, account]);
 
-  const closeRow = (rowKey: string | number, rowMap: { [x: string]: { closeRow: () => void; }; }) => {
+  const closeRow = useCallback((rowKey: string | number, rowMap: { [x: string]: { closeRow: () => void; }; }) => {
     if (rowMap[rowKey]) {
       rowMap[rowKey].closeRow();
     }
-  };
+  }, []);
 
   const deleteRow = useCallback((id: string) => {
     if (!id || deletingIdsRef.current.has(id)) return;
@@ -638,14 +646,14 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
     setTransactions((prevState) => prevState.filter((item) => item.id !== id));
   }, [deleteTransaction]);
 
-  const goToDuplicate = (payload: { splits: TransactionSplitType[]; groupTitle: string; }) => navigation.dispatch(
+  const goToDuplicate = useCallback((payload: { splits: TransactionSplitType[]; groupTitle: string; }) => navigation.dispatch(
     CommonActions.navigate({
       name: 'TransactionCreateScreen',
       params: {
         payload,
       },
     }),
-  );
+  ), [navigation]);
 
   const resetFilters = () => {
     setType('');
@@ -691,6 +699,119 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
   const filteredTotals = useMemo(() => (
     account && !selectedAccount ? [] : getMovementNetTotals(transactions, selectedAccount)
   ), [account, selectedAccount, transactions]);
+
+  const uncategorizedItems = useMemo(
+    () => extractUncategorizedTransactions(transactions),
+    [transactions],
+  );
+
+  const keyExtractor = useCallback((item: TransactionType) => item.id, []);
+
+  const renderTransactionItem = useCallback(
+    (info: { item: TransactionType }) => <RenderItem item={info.item} onDelete={deleteRow} />,
+    [deleteRow],
+  );
+
+  const renderHiddenTransactionItem = useCallback((data, rowMap) => (
+    <RenderHiddenItem
+      handleOnPressCopy={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch();
+        goToDuplicate({
+          splits: resetTransactionsDates(data.item.attributes.transactions),
+          groupTitle: data.item.attributes.groupTitle || '',
+        });
+      }}
+      handleOnPressDelete={() => deleteAlert(data.item, rowMap, closeRow, deleteRow)}
+    />
+  ), [goToDuplicate, closeRow, deleteRow]);
+
+  const renderDaySectionHeader = useCallback(({ section }) => {
+    const dayLabel = getFriendlyDate(section.title);
+    const dayTotals = section.netTotals || [];
+    const closingBal = closingBalancesByDay.get(section.title);
+
+    return (
+      <AView
+        style={{
+          backgroundColor: colors.backgroundColor,
+          paddingHorizontal: 16,
+          paddingTop: 14,
+          paddingBottom: 6,
+        }}
+      >
+        <View style={{
+          flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+        }}
+        >
+          <AText fontSize={12} bold color={colors.textSecondary}>
+            {dayLabel.toUpperCase()}
+          </AText>
+
+          <View style={{
+            flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 1,
+          }}
+          >
+            {dayTotals.length > 0 && (
+              hideBalance ? (
+                <AText
+                  fontSize={12}
+                  bold
+                  tabular
+                  color={colors.textSecondary}
+                  style={{ marginRight: closingBal !== undefined ? 8 : 0 }}
+                >
+                  ••••
+                </AText>
+              ) : (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'flex-end',
+                    marginRight: closingBal !== undefined ? 8 : 0,
+                    gap: 4,
+                  }}
+                >
+                  {dayTotals.map(({ currencyCode, amount }, idx) => {
+                    const sign = compareMoneyToZero(amount);
+                    const color = sign > 0 ? colors.brandSuccess : sign < 0 ? colors.brandDanger : colors.textSecondary;
+                    return (
+                      <React.Fragment key={currencyCode}>
+                        {idx > 0 && (
+                          <AText fontSize={12} color={colors.textSecondary}>·</AText>
+                        )}
+                        <AText fontSize={12} bold tabular color={color}>
+                          {formatCurrencyAmount(amount, currencyCode, formatAmount, {
+                            showCurrencyCode: dayTotals.length > 1,
+                          })}
+                        </AText>
+                      </React.Fragment>
+                    );
+                  })}
+                </View>
+              )
+            )}
+
+            {closingBal !== undefined && selectedAccount && (
+              <View
+                style={{
+                  backgroundColor: colors.brandNeutralLight,
+                  paddingHorizontal: 7,
+                  paddingVertical: 2,
+                  borderRadius: 6,
+                }}
+              >
+                <AText fontSize={11} bold tabular color={colors.brandNeutral}>
+                  {`${translate('tx_running_balance')}: ${formatAmount(selectedAccount.currencyCode, closingBal)}`}
+                </AText>
+              </View>
+            )}
+          </View>
+        </View>
+      </AView>
+    );
+  }, [closingBalancesByDay, colors, hideBalance, formatAmount, selectedAccount]);
 
   const transactionSections = useMemo(
     () => {
@@ -739,47 +860,87 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
           }}
         >
           <View style={{ flexShrink: 1, marginRight: 8 }}>
-            <AText fontSize={24} bold color={colors.text}>
+            <AText fontSize={24} bold color={colors.text} numberOfLines={1}>
               {translate('navigation_transactions_tab')}
             </AText>
           </View>
           {!loading && transactions.length > 0 && (
             <View
               style={{
-                alignItems: 'flex-end',
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 6,
                 flexShrink: 1,
-                paddingHorizontal: 10,
-                paddingVertical: 4,
-                borderRadius: 12,
-                backgroundColor: colors.tileBackgroundColor,
-                borderWidth: 0.5,
-                borderColor: colors.listBorderColor,
-                gap: 2,
               }}
             >
-              <AText fontSize={11} tabular color={colors.textSecondary}>
-                {translate(hasMoreTransactions ? 'tx_summary_loaded' : 'tx_summary_count', { count: transactions.length })}
-              </AText>
-              {hideBalance && filteredTotals.length > 0 ? (
-                <AText fontSize={11} bold tabular color={colors.textSecondary}>
-                  ••••
-                </AText>
-              ) : filteredTotals.map(({ currencyCode, amount }) => {
-                const sign = compareMoneyToZero(amount);
-                return (
-                  <AText
-                    key={currencyCode}
-                    fontSize={11}
-                    bold
-                    tabular
-                    color={sign < 0 ? colors.brandDanger : sign > 0 ? colors.brandSuccess : colors.textSecondary}
-                  >
-                    {formatCurrencyAmount(amount, currencyCode, formatAmount, {
-                      showCurrencyCode: filteredTotals.length > 1,
-                    })}
+              {uncategorizedItems.length > 0 && (
+                <TouchableOpacity
+                  onPress={() => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch();
+                    setTriageVisible(true);
+                  }}
+                  hitSlop={{
+                    top: 6,
+                    bottom: 6,
+                    left: 4,
+                    right: 4,
+                  }}
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 4,
+                    paddingHorizontal: 10,
+                    paddingVertical: 7,
+                    borderRadius: 12,
+                    borderCurve: 'continuous',
+                    backgroundColor: colors.primary,
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Categorizar ${uncategorizedItems.length} movimientos sin categoría`}
+                >
+                  <Ionicons name="pricetags-outline" size={13} color={colors.primaryContrast || '#FFFFFF'} />
+                  <AText fontSize={11} bold tabular color={colors.primaryContrast || '#FFFFFF'}>
+                    {`Categorizar (${uncategorizedItems.length})`}
                   </AText>
-                );
-              })}
+                </TouchableOpacity>
+              )}
+              <View
+                style={{
+                  alignItems: 'flex-end',
+                  flexShrink: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 4,
+                  borderRadius: 12,
+                  backgroundColor: colors.tileBackgroundColor,
+                  borderWidth: 0.5,
+                  borderColor: colors.listBorderColor,
+                  gap: 2,
+                }}
+              >
+                <AText fontSize={11} tabular color={colors.textSecondary}>
+                  {translate(hasMoreTransactions ? 'tx_summary_loaded' : 'tx_summary_count', { count: transactions.length })}
+                </AText>
+                {hideBalance && filteredTotals.length > 0 ? (
+                  <AText fontSize={11} bold tabular color={colors.textSecondary}>
+                    ••••
+                  </AText>
+                ) : filteredTotals.map(({ currencyCode, amount }) => {
+                  const sign = compareMoneyToZero(amount);
+                  return (
+                    <AText
+                      key={currencyCode}
+                      fontSize={11}
+                      bold
+                      tabular
+                      color={sign < 0 ? colors.brandDanger : sign > 0 ? colors.brandSuccess : colors.textSecondary}
+                    >
+                      {formatCurrencyAmount(amount, currencyCode, formatAmount, {
+                        showCurrencyCode: filteredTotals.length > 1,
+                      })}
+                    </AText>
+                  );
+                })}
+              </View>
             </View>
           )}
         </View>
@@ -952,110 +1113,16 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
             colors={[colors.brandStyle]}
           />
         )}
-        initialNumToRender={15}
-        keyExtractor={(item: TransactionType) => item.id}
+        removeClippedSubviews
+        maxToRenderPerBatch={12}
+        windowSize={9}
+        initialNumToRender={12}
+        keyExtractor={keyExtractor}
         sections={!loading ? transactionSections : []}
         showsVerticalScrollIndicator
-        renderSectionHeader={({ section }) => {
-          const dayLabel = getFriendlyDate(section.title);
-          const dayTotals = section.netTotals || [];
-          const closingBal = closingBalancesByDay.get(section.title);
-
-          return (
-            <AView
-              style={{
-                backgroundColor: colors.backgroundColor,
-                paddingHorizontal: 16,
-                paddingTop: 14,
-                paddingBottom: 6,
-              }}
-            >
-              <View style={{
-                flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-              }}
-              >
-                <AText fontSize={12} bold color={colors.textSecondary}>
-                  {dayLabel.toUpperCase()}
-                </AText>
-
-                <View style={{
-                  flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end', flexShrink: 1,
-                }}
-                >
-                  {dayTotals.length > 0 && (
-                    hideBalance ? (
-                      <AText
-                        fontSize={12}
-                        bold
-                        tabular
-                        color={colors.textSecondary}
-                        style={{ marginRight: closingBal !== undefined ? 8 : 0 }}
-                      >
-                        ••••
-                      </AText>
-                    ) : (
-                      <View
-                        style={{
-                          flexDirection: 'row',
-                          flexWrap: 'wrap',
-                          alignItems: 'center',
-                          justifyContent: 'flex-end',
-                          marginRight: closingBal !== undefined ? 8 : 0,
-                          gap: 4,
-                        }}
-                      >
-                        {dayTotals.map(({ currencyCode, amount }, idx) => {
-                          const sign = compareMoneyToZero(amount);
-                          const color = sign > 0 ? colors.brandSuccess : sign < 0 ? colors.brandDanger : colors.textSecondary;
-                          return (
-                            <React.Fragment key={currencyCode}>
-                              {idx > 0 && (
-                                <AText fontSize={12} color={colors.textSecondary}>·</AText>
-                              )}
-                              <AText fontSize={12} bold tabular color={color}>
-                                {formatCurrencyAmount(amount, currencyCode, formatAmount, {
-                                  showCurrencyCode: dayTotals.length > 1,
-                                })}
-                              </AText>
-                            </React.Fragment>
-                          );
-                        })}
-                      </View>
-                    )
-                  )}
-
-                  {closingBal !== undefined && selectedAccount && (
-                    <View
-                      style={{
-                        backgroundColor: colors.brandNeutralLight,
-                        paddingHorizontal: 7,
-                        paddingVertical: 2,
-                        borderRadius: 6,
-                      }}
-                    >
-                      <AText fontSize={11} bold tabular color={colors.brandNeutral}>
-                        {`${translate('tx_running_balance')}: ${formatAmount(selectedAccount.currencyCode, closingBal)}`}
-                      </AText>
-                    </View>
-                  )}
-                </View>
-              </View>
-            </AView>
-          );
-        }}
-        renderItem={({ item }) => <RenderItem item={item} onDelete={deleteRow} />}
-        renderHiddenItem={(data, rowMap) => (
-          <RenderHiddenItem
-            handleOnPressCopy={() => {
-              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch();
-              goToDuplicate({
-                splits: resetTransactionsDates(data.item.attributes.transactions),
-                groupTitle: data.item.attributes.groupTitle || '',
-              });
-            }}
-            handleOnPressDelete={() => deleteAlert(data.item, rowMap, closeRow, deleteRow)}
-          />
-        )}
+        renderSectionHeader={renderDaySectionHeader}
+        renderItem={renderTransactionItem}
+        renderHiddenItem={renderHiddenTransactionItem}
         rightOpenValue={-90}
         stopRightSwipe={-190}
         rightActivationValue={-170}
@@ -1074,7 +1141,17 @@ export default function TransactionsScreen({ navigation, route }: ScreenType) {
           groupTitle: transactions.find((t) => t.id === key).attributes.groupTitle || '',
         }) : null)}
         contentContainerStyle={{ paddingBottom: 100 }}
-        ListFooterComponent={ListFooterComponent({ onLoadMore, initLoading: loading })}
+        ListFooterComponent={<ListFooterComponent onLoadMore={onLoadMore} initLoading={loading} />}
+      />
+
+      <UncategorizedTriageModal
+        visible={triageVisible}
+        items={uncategorizedItems}
+        onClose={() => setTriageVisible(false)}
+        onComplete={() => {
+          setTriageVisible(false);
+          onLoad().catch();
+        }}
       />
     </AView>
   );

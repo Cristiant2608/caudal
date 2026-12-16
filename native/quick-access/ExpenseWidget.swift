@@ -14,6 +14,13 @@ struct ExpenseWidgetConfiguration: WidgetConfigurationIntent {
 private let newExpenseURL = URL(string: "__CAUDAL_SCHEME__://quick/expense?v=1")!
 private let templatesURL = URL(string: "__CAUDAL_SCHEME__://quick/templates?v=1")!
 
+// Caudal Obsidian + Emerald visual tokens (#10B981 / #0B0E11)
+private let caudalEmerald = Color(red: 0.063, green: 0.725, blue: 0.506)
+private let caudalObsidian = Color(red: 0.043, green: 0.055, blue: 0.067)
+private let caudalSurface = Color(red: 0.094, green: 0.118, blue: 0.149)
+private let caudalTextPrimary = Color.white
+private let caudalTextSecondary = Color(red: 0.580, green: 0.639, blue: 0.722)
+
 // Widgets hold links and user-supplied labels only. They never read the app's
 // credentials, transaction data or private storage, and require no App Group.
 private func templateURL(_ value: String?) -> URL? {
@@ -53,34 +60,87 @@ struct ExpenseWidgetView: View {
     var body: some View {
         let first = templateURL(entry.configuration.firstLink)
         let second = templateURL(entry.configuration.secondLink)
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Caudal").font(.caption.bold()).foregroundStyle(.secondary)
-            if family == .systemSmall {
-                Image(systemName: "plus.circle.fill").font(.largeTitle).foregroundStyle(.orange)
-                Text(first == nil ? "Nuevo movimiento" : entry.configuration.firstName).font(.headline)
-                Text("Revisar y guardar").font(.caption).foregroundStyle(.secondary)
-            } else {
+        switch family {
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                Image(systemName: "plus")
+                    .font(.title2.weight(.bold))
+                    .widgetAccentable()
+            }
+            .widgetURL(first ?? newExpenseURL)
+            .containerBackground(.clear, for: .widget)
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 2) {
+                Label("Caudal", systemImage: "plus.circle.fill")
+                    .font(.headline)
+                    .widgetAccentable()
+                Text(first == nil ? "Nuevo movimiento" : entry.configuration.firstName)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .widgetURL(first ?? newExpenseURL)
+            .containerBackground(.clear, for: .widget)
+        case .systemSmall:
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Caudal")
+                    .font(.caption.bold())
+                    .foregroundStyle(caudalTextSecondary)
+                Spacer(minLength: 0)
+                Image(systemName: "plus.circle.fill")
+                    .font(.largeTitle)
+                    .foregroundStyle(caudalEmerald)
+                Text(first == nil ? "Nuevo movimiento" : entry.configuration.firstName)
+                    .font(.headline)
+                    .foregroundStyle(caudalTextPrimary)
+                    .lineLimit(1)
+                Text("Revisar y guardar")
+                    .font(.caption)
+                    .foregroundStyle(caudalTextSecondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .widgetURL(first ?? newExpenseURL)
+            .containerBackground(caudalObsidian, for: .widget)
+        default:
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Caudal")
+                    .font(.caption.bold())
+                    .foregroundStyle(caudalTextSecondary)
                 Link(destination: newExpenseURL) {
-                    Label("Nuevo movimiento", systemImage: "plus.circle.fill").font(.headline).foregroundStyle(.orange)
-                        .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+                    Label("Nuevo movimiento", systemImage: "plus.circle.fill")
+                        .font(.headline)
+                        .foregroundStyle(caudalEmerald)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 6)
+                        .padding(.horizontal, 10)
+                        .background(caudalSurface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 }
-                HStack(spacing: 16) {
+                HStack(spacing: 12) {
                     Link(destination: first ?? templatesURL) {
                         Label(first == nil ? "Plantillas" : entry.configuration.firstName, systemImage: "bolt.fill")
-                            .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
+                            .font(.subheadline)
+                            .foregroundStyle(caudalTextPrimary)
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     if let second {
                         Link(destination: second) {
-                            Text(entry.configuration.secondName).font(.subheadline)
+                            Text(entry.configuration.secondName)
+                                .font(.subheadline)
+                                .foregroundStyle(caudalTextSecondary)
+                                .lineLimit(1)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                 }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .widgetURL(newExpenseURL)
+            .containerBackground(caudalObsidian, for: .widget)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .containerBackground(.fill.tertiary, for: .widget)
-        .widgetURL(family == .systemSmall ? (first ?? newExpenseURL) : newExpenseURL)
     }
 }
 
@@ -92,6 +152,6 @@ struct CaudalExpenseWidget: Widget {
         }
         .configurationDisplayName("Captura rápida")
         .description("Prepara un gasto, ingreso o transferencia de Caudal.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular])
     }
 }

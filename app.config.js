@@ -30,7 +30,7 @@ export default {
     'ios',
     'android',
   ],
-  version: '1.0.0',
+  version: '1.1.0',
   orientation: 'portrait',
   updates: {
     enabled: !IS_PERSONAL && Boolean(process.env.EXPO_EAS_PROJECT_ID),
@@ -54,6 +54,8 @@ export default {
       CFBundleDisplayName: IS_DEV ? 'Caudal.dev' : 'Caudal',
       NSFaceIDUsageDescription: 'Caudal uses Touch ID or Face ID to protect your financial data',
       NSLocalNetworkUsageDescription: 'Caudal uses Local Network to connect to your Firefly III server',
+      NSCameraUsageDescription: 'Caudal uses the camera to capture receipts and attach them to Firefly III transactions',
+      NSPhotoLibraryUsageDescription: 'Caudal uses your photo library to attach receipts and invoices to Firefly III transactions',
       NSAppTransportSecurity: {
         NSAllowsArbitraryLoads: true,
       },
@@ -62,7 +64,7 @@ export default {
       usesNonExemptEncryption: false,
     },
     bundleIdentifier: resolveIosBundleIdentifier(),
-    buildNumber: IS_PERSONAL ? (process.env.PERSONAL_IOS_BUILD_NUMBER || '1') : '1.0.0',
+    buildNumber: IS_PERSONAL ? (process.env.PERSONAL_IOS_BUILD_NUMBER || '1') : '1.1.0',
   },
   android: {
     icon: './src/images/icon-caudal.png',

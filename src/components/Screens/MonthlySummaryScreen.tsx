@@ -25,11 +25,11 @@ import {
 } from '../../lib/movement-totals';
 import {
   buildMonthlySummarySnapshot,
-  buildPrivacySafeShareText,
   FrozenMonthlySummary,
   getPreviousClosedMonthKey,
   WorthFiveMinutesItem,
 } from '../../lib/monthly-summary';
+import { formatMonthlySummaryShareText } from '../../lib/summary-export';
 import translate from '../../i18n/locale';
 import { AGlassCard, AText } from '../UI/ALibrary';
 
@@ -63,6 +63,7 @@ export default function MonthlySummaryScreen() {
     formatAmount,
     isGloballyHidden,
     isRevealed,
+    effectiveHidden,
     toggleReveal,
   } = useBlockPrivateNumberFormat();
 
@@ -221,7 +222,14 @@ export default function MonthlySummaryScreen() {
   const handleShare = async () => {
     if (!activeSummary) return;
     Haptics.selectionAsync().catch();
-    await Share.share({ message: buildPrivacySafeShareText(activeSummary) });
+    const monthTitle = moment(`${activeSummary.monthKey}-01`, 'YYYY-MM-DD').format('MMMM YYYY');
+    const message = formatMonthlySummaryShareText(activeSummary, {
+      hideAmounts: effectiveHidden,
+    });
+    await Share.share({
+      title: `Resumen Caudal · ${monthTitle}`,
+      message,
+    });
   };
 
   const openTodoQuery = (query?: string) => {
@@ -533,15 +541,22 @@ export default function MonthlySummaryScreen() {
             )}
           </AGlassCard>
 
-          {/* Privacy-safe Share Button */}
+          {/* Share Summary Button */}
           <TouchableOpacity
             activeOpacity={0.8}
             onPress={handleShare}
+            hitSlop={{
+              top: 10, bottom: 10, left: 10, right: 10,
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Compartir resumen mensual"
             style={{
+              minHeight: 44,
               flexDirection: 'row',
               alignItems: 'center',
               justifyContent: 'center',
-              paddingVertical: 13,
+              paddingVertical: 12,
+              paddingHorizontal: 16,
               borderRadius: 16,
               backgroundColor: colors.primary,
               gap: 8,
@@ -549,7 +564,7 @@ export default function MonthlySummaryScreen() {
           >
             <Ionicons name="share-outline" size={18} color={colors.primaryContrast || '#FFFFFF'} />
             <AText fontSize={14} bold color={colors.primaryContrast || '#FFFFFF'}>
-              {translate('monthly_summary_share')}
+              Compartir
             </AText>
           </TouchableOpacity>
         </View>

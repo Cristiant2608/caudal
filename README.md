@@ -15,6 +15,15 @@
 
 **Caudal** is a self-hosted, zero-telemetry iOS mobile client for [Firefly III](https://github.com/firefly-iii/firefly-iii). Designed with an Obsidian + Emerald calm-fintech aesthetic and native iOS ergonomics, Caudal connects directly to your own Firefly III instance—no cloud intermediary, no analytics, and no crash trackers.
 
+## What's New in v1.1.0
+
+- **1-Tap Uncategorized Triage** — Quickly review and categorize uncategorized Firefly III transactions with single-tap category chips right from your dashboard.
+- **Firefly III Rule Preview & Editing** — Inspect matching Firefly III automation rules, preview their actions, and edit rule details directly inside Caudal.
+- **Receipt Photo Attachments** — Capture or pick receipt photos from your iPhone camera or photo library and upload them as Firefly III transaction attachments.
+- **Lock Screen & Emerald iOS Widget** — Redesigned Obsidian + Emerald Home Screen and Lock Screen widgets for instant transaction capture and balance glanceability.
+- **Native Share Sheet** — Export and share clean Monthly Summary reports and Shared Household Settlement breakdowns via the native iOS Share Sheet.
+- **Automated Tag-Based GitHub Releases** — Pushing a `v*.*.*` tag runs the full quality gate, builds an unsigned Release IPA (`caudal-<version>-unsigned.ipa`), and publishes a GitHub Release with `SHA256SUMS.txt`.
+
 ## Core Features
 
 - **Obsidian + Emerald Calm Fintech Design** — High-contrast dark-first surfaces (`#0B0C10`), emerald accents, tabular numerals, and Liquid Glass navigation built for daily financial clarity.
@@ -34,7 +43,7 @@
 ### Option 1: Build with Xcode (macOS)
 
 ```bash
-git clone https://github.com/<your-org>/caudal.git
+git clone https://github.com/Cristiant2608/caudal.git
 cd caudal
 npm ci
 
@@ -62,6 +71,26 @@ bash scripts/build-and-install-ios.sh
 ```
 
 See [docs/ios-setup.md](docs/ios-setup.md) for full signing, `IOS_BUNDLE_ID`, App Intents, and multi-device Wi-Fi renewal instructions.
+
+---
+
+## Releases & Checksums
+
+Pre-built unsigned Release IPAs (`caudal-<version>-unsigned.ipa`) and SHA-256 checksum manifests (`SHA256SUMS.txt`) are published automatically on every `v*.*.*` tag at:
+
+- **GitHub Releases:** [https://github.com/Cristiant2608/caudal/releases](https://github.com/Cristiant2608/caudal/releases)
+
+Before sideloading an IPA, download both `caudal-<version>-unsigned.ipa` and `SHA256SUMS.txt` into the same directory and verify the integrity of the archive:
+
+```bash
+# macOS
+shasum -a 256 -c SHA256SUMS.txt
+
+# Linux
+sha256sum -c SHA256SUMS.txt
+```
+
+An `OK` result confirms the downloaded IPA matches the exact artifact built by GitHub Actions.
 
 ---
 

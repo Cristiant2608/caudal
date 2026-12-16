@@ -2,6 +2,7 @@ import React, {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 import {
@@ -32,7 +33,7 @@ import {
 } from '../../lib/bank-sync-diagnostics';
 import { getOfflineQueue, OfflineTransactionItem } from '../../lib/offline-queue';
 import { selectProfileScope } from '../../lib/profile-scope';
-import { useBlockPrivateNumberFormat } from '../../lib/use-private-number-format';
+import { useBlockPrivateNumberFormat, usePrivateNumberFormat } from '../../lib/use-private-number-format';
 import { cleanMerchantName } from '../../lib/merchant-cleaner';
 import { maskDescriptionForPrivacy } from '../../lib/whisper-analytics';
 
@@ -47,6 +48,67 @@ interface FireflyRule {
     triggers: Array<{ type: string; value: string; active: boolean }>;
     actions: Array<{ type: string; value: string; active: boolean }>;
   };
+}
+
+interface RawRuleTestSplit {
+  description?: string;
+  amount?: string | number;
+  currencyCode?: string;
+  date?: string;
+}
+
+interface RawRuleTestItem {
+  id?: string | number;
+  description?: string;
+  amount?: string | number;
+  currencyCode?: string;
+  date?: string;
+  attributes?: {
+    groupTitle?: string;
+    transactions?: RawRuleTestSplit[];
+  };
+}
+
+interface RuleTestSample {
+  id: string;
+  description: string;
+  amount: string;
+  currencyCode: string;
+  date?: string;
+}
+
+interface RulePreviewState {
+  rule: FireflyRule;
+  totalCount: number;
+  samples: RuleTestSample[];
+}
+
+const RULE_ACTION_OPTIONS: Array<{ type: string; label: string }> = [
+  { type: 'set_category', label: 'Categoría' },
+  { type: 'set_budget', label: 'Presupuesto' },
+  { type: 'add_tag', label: 'Etiqueta' },
+  { type: 'set_description', label: 'Descripción' },
+];
+
+function extractRuleTestSamples(items: RawRuleTestItem[]): RuleTestSample[] {
+  return items.slice(0, 5).map((item, idx) => {
+    const firstSplit = item?.attributes?.transactions?.[0];
+    const description = firstSplit?.description
+      || item?.attributes?.groupTitle
+      || item?.description
+      || translate('tx_default_description');
+    const amount = String(firstSplit?.amount ?? item?.amount ?? '0');
+    const currencyCode = String(firstSplit?.currencyCode || item?.currencyCode || 'COP');
+    const date = firstSplit?.date || item?.date;
+
+    return {
+      id: String(item?.id ?? `sample-${idx}`),
+      description,
+      amount,
+      currencyCode,
+      date,
+    };
+  });
 }
 
 function formatChannelLabel(channel: SyncChannel | null): string {
@@ -71,9 +133,13 @@ export default function AutomationRulesScreen() {
   const isDark = colorScheme === 'dark';
   const dispatch = useDispatch<RootDispatch>();
   const profileScope = useSelector(selectProfileScope);
+  const hideBalance = useSelector(
+    (state: RootState) => Boolean(state.configuration.hideBalance),
+  );
   const hideTransactionDescriptions = useSelector(
     (state: RootState) => state.configuration.hideTransactionDescriptions ?? false,
   );
+  const formatPrivateAmount = usePrivateNumberFormat();
   const {
     formatAmount,
     isGloballyHidden,
@@ -87,14 +153,24 @@ export default function AutomationRulesScreen() {
   const [offlineQueue, setOfflineQueue] = useState<OfflineTransactionItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [createVisible, setCreateVisible] = useState(false);
+  const [editorVisible, setEditorVisible] = useState(false);
+  const [editingRule, setEditingRule] = useState<FireflyRule | null>(null);
+  const [previewState, setPreviewState] = useState<RulePreviewState | null>(null);
+  const [applyingPreview, setApplyingPreview] = useState(false);
   const [duplicatesExpanded, setDuplicatesExpanded] = useState(false);
 
   const [title, setTitle] = useState('');
+  const [triggerType, setTriggerType] = useState('description_contains');
   const [containsText, setContainsText] = useState('');
+  const [actionType, setActionType] = useState('set_category');
+  const [actionValue, setActionValue] = useState('');
   const [categoryName, setCategoryName] = useState('');
   const [budgetName, setBudgetName] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const savingRef = useRef(false);
+  const applyingRef = useRef(false);
+  const testingRef = useRef(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -169,46 +245,80 @@ export default function AutomationRulesScreen() {
     }
   };
 
-  const handleTestAndApply = async (rule: FireflyRule) => {
+  const handleTestRule = async (rule: FireflyRule) => {
+    if (testingRef.current || busyId) return;
+    testingRef.current = true;
     setBusyId(rule.id);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch();
     try {
       const testRes = await dispatch.configuration.apiFetch({ url: `/api/v1/rules/${rule.id}/test` }) as {
-        data?: unknown[];
+        data?: RawRuleTestItem[];
       };
-      const matchCount = (testRes?.data || []).length;
-      if (matchCount === 0) {
-        Alert.alert(translate('rules_test_result_title'), translate('rules_test_none'));
-        return;
-      }
-
-      Alert.alert(
-        translate('rules_test_result_title'),
-        translate('rules_test_result_body', { count: matchCount }),
-        [
-          { text: translate('cancel'), style: 'cancel' },
-          {
-            text: translate('rules_apply_confirm'),
-            onPress: async () => {
-              try {
-                await dispatch.configuration.apiPost({
-                  url: `/api/v1/rules/${rule.id}/trigger`,
-                  body: {},
-                });
-                Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch();
-                Alert.alert(translate('rules_screen_title'), translate('rules_applied_ok'));
-              } catch {
-                Alert.alert('Error', translate('api_error_connection'));
-              }
-            },
-          },
-        ],
-      );
+      const items = Array.isArray(testRes?.data) ? testRes.data : [];
+      setPreviewState({
+        rule,
+        totalCount: items.length,
+        samples: extractRuleTestSamples(items),
+      });
     } catch {
       Alert.alert('Error', translate('api_error_connection'));
     } finally {
+      testingRef.current = false;
       setBusyId(null);
     }
+  };
+
+  const handleApplyPreviewRule = async () => {
+    if (!previewState || applyingRef.current) return;
+    applyingRef.current = true;
+    setApplyingPreview(true);
+    try {
+      await dispatch.configuration.apiPost({
+        url: `/api/v1/rules/${previewState.rule.id}/trigger`,
+        body: {},
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch();
+      setPreviewState(null);
+      Alert.alert(translate('rules_screen_title'), translate('rules_applied_ok'));
+    } catch {
+      Alert.alert('Error', translate('api_error_connection'));
+    } finally {
+      applyingRef.current = false;
+      setApplyingPreview(false);
+    }
+  };
+
+  const openCreateModal = () => {
+    setEditingRule(null);
+    setTitle('');
+    setTriggerType('description_contains');
+    setContainsText('');
+    setActionType('set_category');
+    setActionValue('');
+    setCategoryName('');
+    setBudgetName('');
+    setEditorVisible(true);
+  };
+
+  const openEditModal = (rule: FireflyRule) => {
+    Haptics.selectionAsync().catch();
+    const primaryTrigger = rule.attributes.triggers?.[0];
+    const primaryAction = rule.attributes.actions?.[0];
+    setEditingRule(rule);
+    setTitle(rule.attributes.title || '');
+    setTriggerType(primaryTrigger?.type || 'description_contains');
+    setContainsText(primaryTrigger?.value || '');
+    setActionType(primaryAction?.type || 'set_category');
+    setActionValue(primaryAction?.value || '');
+    setCategoryName('');
+    setBudgetName('');
+    setEditorVisible(true);
+  };
+
+  const closeEditorModal = () => {
+    if (savingRef.current) return;
+    setEditorVisible(false);
+    setEditingRule(null);
   };
 
   const handleDeleteRule = (rule: FireflyRule) => {
@@ -233,8 +343,75 @@ export default function AutomationRulesScreen() {
     );
   };
 
-  const handleCreateRule = async () => {
+  const handleSaveRule = async () => {
+    if (savingRef.current) return;
+
     const cleanTrigger = containsText.trim();
+    if (editingRule) {
+      const cleanActionVal = actionValue.trim();
+      if (!cleanTrigger || !cleanActionVal) {
+        Alert.alert('Editar regla', translate('rule_missing_target'));
+        return;
+      }
+
+      savingRef.current = true;
+      setSaving(true);
+      try {
+        const existingTriggers = editingRule.attributes.triggers || [];
+        const updatedTriggers = [
+          {
+            type: triggerType || 'description_contains',
+            value: cleanTrigger,
+            active: existingTriggers[0]?.active ?? true,
+          },
+          ...existingTriggers.slice(1).map((t) => ({
+            type: t.type,
+            value: t.value,
+            active: t.active,
+          })),
+        ];
+
+        const existingActions = editingRule.attributes.actions || [];
+        const updatedActions = [
+          {
+            type: actionType || 'set_category',
+            value: cleanActionVal,
+            active: existingActions[0]?.active ?? true,
+          },
+          ...existingActions.slice(1).map((a) => ({
+            type: a.type,
+            value: a.value,
+            active: a.active,
+          })),
+        ];
+
+        await dispatch.configuration.apiPut({
+          url: `/api/v1/rules/${editingRule.id}`,
+          body: {
+            title: title.trim() || editingRule.attributes.title,
+            rule_group_id: String(editingRule.attributes.ruleGroupId || '1'),
+            active: editingRule.attributes.active,
+            strict: editingRule.attributes.strict,
+            triggers: updatedTriggers,
+            actions: updatedActions,
+          },
+        });
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch();
+        setEditorVisible(false);
+        setEditingRule(null);
+        setTitle('');
+        setContainsText('');
+        setActionValue('');
+        await loadData();
+      } catch {
+        Alert.alert('Error', translate('api_error_connection'));
+      } finally {
+        savingRef.current = false;
+        setSaving(false);
+      }
+      return;
+    }
+
     const cleanCat = categoryName.trim();
     const cleanBudget = budgetName.trim();
     if (!cleanTrigger || (!cleanCat && !cleanBudget)) {
@@ -242,6 +419,7 @@ export default function AutomationRulesScreen() {
       return;
     }
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const groupsRes = await dispatch.configuration.apiFetch({ url: '/api/v1/rule-groups?limit=10' }) as {
@@ -266,7 +444,7 @@ export default function AutomationRulesScreen() {
         },
       });
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch();
-      setCreateVisible(false);
+      setEditorVisible(false);
       setTitle('');
       setContainsText('');
       setCategoryName('');
@@ -275,6 +453,7 @@ export default function AutomationRulesScreen() {
     } catch {
       Alert.alert('Error', translate('api_error_connection'));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
@@ -664,7 +843,7 @@ export default function AutomationRulesScreen() {
 
         <TouchableOpacity
           activeOpacity={0.8}
-          onPress={() => setCreateVisible(true)}
+          onPress={openCreateModal}
           style={{
             flexDirection: 'row',
             alignItems: 'center',
@@ -724,30 +903,66 @@ export default function AutomationRulesScreen() {
                   ))}
                 </View>
 
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <TouchableOpacity
-                    disabled={busyId === rule.id}
-                    onPress={() => handleTestAndApply(rule)}
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: 8,
+                  }}
+                >
+                  <View
                     style={{
                       flexDirection: 'row',
                       alignItems: 'center',
-                      minHeight: 40,
-                      paddingHorizontal: 12,
-                      paddingVertical: 8,
-                      borderRadius: 10,
-                      backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : 'rgba(37,99,235,0.10)',
-                      gap: 5,
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      flex: 1,
                     }}
                   >
-                    {busyId === rule.id ? (
-                      <ActivityIndicator size="small" color={colors.brandInfo} />
-                    ) : (
-                      <Ionicons name="play-outline" size={14} color={colors.brandInfo} />
-                    )}
-                    <AText fontSize={11} bold color={colors.brandInfo}>
-                      {translate('rules_test_apply')}
-                    </AText>
-                  </TouchableOpacity>
+                    <TouchableOpacity
+                      disabled={busyId === rule.id}
+                      onPress={() => handleTestRule(rule)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        minHeight: 40,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : 'rgba(37,99,235,0.10)',
+                        gap: 5,
+                      }}
+                    >
+                      {busyId === rule.id ? (
+                        <ActivityIndicator size="small" color={colors.brandInfo} />
+                      ) : (
+                        <Ionicons name="play-outline" size={14} color={colors.brandInfo} />
+                      )}
+                      <AText fontSize={11} bold color={colors.brandInfo}>
+                        Probar regla
+                      </AText>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      onPress={() => openEditModal(rule)}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        minHeight: 40,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        borderRadius: 10,
+                        backgroundColor: colors.surfaceElevated,
+                        gap: 5,
+                      }}
+                    >
+                      <Ionicons name="create-outline" size={14} color={colors.text} />
+                      <AText fontSize={11} bold color={colors.text}>
+                        Editar
+                      </AText>
+                    </TouchableOpacity>
+                  </View>
 
                   <TouchableOpacity
                     onPress={() => handleDeleteRule(rule)}
@@ -767,19 +982,208 @@ export default function AutomationRulesScreen() {
         )}
       </ScrollView>
 
-      {/* Modal Crear Regla */}
+      {/* Modal Vista Previa de Regla */}
       <Modal
-        visible={createVisible}
+        visible={previewState !== null}
         transparent
         animationType="fade"
-        onRequestClose={() => setCreateVisible(false)}
+        onRequestClose={() => {
+          if (!applyingPreview) setPreviewState(null);
+        }}
       >
         <Pressable
           style={[
             StyleSheet.absoluteFill,
             { backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 20 },
           ]}
-          onPress={() => setCreateVisible(false)}
+          onPress={() => {
+            if (!applyingPreview) setPreviewState(null);
+          }}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={{
+              backgroundColor: colors.tileBackgroundColor,
+              borderRadius: 22,
+              borderCurve: 'continuous',
+              padding: 18,
+              borderWidth: 1,
+              borderColor: colors.listBorderColor,
+            }}
+          >
+            <View style={{
+              flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6,
+            }}
+            >
+              <View style={{ flex: 1, marginRight: 8 }}>
+                <AText fontSize={16} bold color={colors.text}>
+                  {translate('rules_test_result_title')}
+                </AText>
+                <AText fontSize={12} color={colors.textSecondary} numberOfLines={1} style={{ marginTop: 2 }}>
+                  {previewState?.rule.attributes.title || ''}
+                </AText>
+              </View>
+              <TouchableOpacity
+                disabled={applyingPreview}
+                onPress={() => setPreviewState(null)}
+                style={{
+                  minWidth: 40,
+                  minHeight: 40,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="close" size={20} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+
+            {previewState && previewState.totalCount === 0 ? (
+              <View
+                style={{
+                  backgroundColor: colors.surfaceElevated,
+                  borderRadius: 12,
+                  padding: 14,
+                  marginVertical: 10,
+                }}
+              >
+                <AText fontSize={13} color={colors.textSecondary}>
+                  {translate('rules_test_none')}
+                </AText>
+              </View>
+            ) : (
+              <>
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    backgroundColor: isDark ? 'rgba(59,130,246,0.16)' : 'rgba(37,99,235,0.10)',
+                    borderRadius: 12,
+                    paddingHorizontal: 12,
+                    paddingVertical: 10,
+                    marginTop: 8,
+                    marginBottom: 10,
+                    gap: 8,
+                  }}
+                >
+                  <Ionicons name="checkmark-done-outline" size={16} color={colors.brandInfo} />
+                  <AText fontSize={12} bold tabular color={colors.brandInfo} style={{ flex: 1 }}>
+                    {`Coincide con ${previewState?.totalCount || 0} ${
+                      previewState?.totalCount === 1 ? 'transacción' : 'transacciones'
+                    }`}
+                  </AText>
+                </View>
+
+                <View style={{ gap: 8, marginBottom: 12 }}>
+                  {(previewState?.samples || []).map((sample) => {
+                    const displayDesc = hideBalance && hideTransactionDescriptions
+                      ? maskDescriptionForPrivacy(sample.description)
+                      : (cleanMerchantName(sample.description) || sample.description);
+                    const formattedAmt = formatPrivateAmount(sample.currencyCode, sample.amount);
+
+                    return (
+                      <View
+                        key={`preview-${sample.id}`}
+                        style={{
+                          backgroundColor: colors.backgroundColor,
+                          borderRadius: 12,
+                          paddingHorizontal: 12,
+                          paddingVertical: 9,
+                          borderWidth: 0.5,
+                          borderColor: colors.listBorderColor,
+                        }}
+                      >
+                        <View style={{
+                          flexDirection: 'row',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                        >
+                          <AText fontSize={12} bold color={colors.text} numberOfLines={1} style={{ flex: 1 }}>
+                            {displayDesc}
+                          </AText>
+                          <AText fontSize={12} bold tabular color={colors.text}>
+                            {formattedAmt}
+                          </AText>
+                        </View>
+                        {Boolean(sample.date) && (
+                          <AText fontSize={10} tabular color={colors.textSecondary} style={{ marginTop: 2 }}>
+                            {moment(sample.date).format('DD MMM YYYY')}
+                          </AText>
+                        )}
+                      </View>
+                    );
+                  })}
+
+                  {(previewState?.totalCount || 0) > 5 && (
+                    <AText fontSize={11} color={colors.textSecondary} textAlign="center">
+                      {`+${(previewState?.totalCount || 0) - 5} transacciones más`}
+                    </AText>
+                  )}
+                </View>
+              </>
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
+              <TouchableOpacity
+                disabled={applyingPreview}
+                onPress={() => setPreviewState(null)}
+                style={{
+                  flex: 1,
+                  backgroundColor: colors.surfaceElevated,
+                  borderRadius: 12,
+                  minHeight: 44,
+                  paddingVertical: 12,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <AText fontSize={14} bold color={colors.text}>
+                  {previewState && previewState.totalCount > 0 ? translate('cancel') : 'Cerrar'}
+                </AText>
+              </TouchableOpacity>
+
+              {previewState && previewState.totalCount > 0 && (
+                <TouchableOpacity
+                  disabled={applyingPreview}
+                  onPress={handleApplyPreviewRule}
+                  style={{
+                    flex: 1,
+                    backgroundColor: colors.primary,
+                    borderRadius: 12,
+                    minHeight: 44,
+                    paddingVertical: 12,
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  {applyingPreview ? (
+                    <ActivityIndicator color={primaryContrast} />
+                  ) : (
+                    <AText fontSize={14} bold color={primaryContrast}>
+                      Ejecutar ahora
+                    </AText>
+                  )}
+                </TouchableOpacity>
+              )}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Modal Crear / Editar Regla */}
+      <Modal
+        visible={editorVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={closeEditorModal}
+      >
+        <Pressable
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 20 },
+          ]}
+          onPress={closeEditorModal}
         >
           <Pressable
             onPress={(e) => e.stopPropagation()}
@@ -797,10 +1201,11 @@ export default function AutomationRulesScreen() {
             }}
             >
               <AText fontSize={16} bold color={colors.text}>
-                {translate('rules_create_title')}
+                {editingRule ? 'Editar regla' : translate('rules_create_title')}
               </AText>
               <TouchableOpacity
-                onPress={() => setCreateVisible(false)}
+                disabled={saving}
+                onPress={closeEditorModal}
                 style={{
                   minWidth: 40,
                   minHeight: 40,
@@ -819,6 +1224,11 @@ export default function AutomationRulesScreen() {
               placeholderTextColor={colors.textSecondary}
               style={inputStyle}
             />
+            {editingRule && (
+              <AText fontSize={11} bold color={colors.textSecondary} style={{ marginBottom: 6 }}>
+                {`Disparador (${triggerType})`}
+              </AText>
+            )}
             <TextInput
               value={containsText}
               onChangeText={setContainsText}
@@ -826,24 +1236,71 @@ export default function AutomationRulesScreen() {
               placeholderTextColor={colors.textSecondary}
               style={inputStyle}
             />
-            <TextInput
-              value={categoryName}
-              onChangeText={setCategoryName}
-              placeholder={translate('rules_field_category')}
-              placeholderTextColor={colors.textSecondary}
-              style={inputStyle}
-            />
-            <TextInput
-              value={budgetName}
-              onChangeText={setBudgetName}
-              placeholder={translate('rules_field_budget')}
-              placeholderTextColor={colors.textSecondary}
-              style={inputStyle}
-            />
+
+            {editingRule ? (
+              <>
+                <AText fontSize={11} bold color={colors.textSecondary} style={{ marginBottom: 6 }}>
+                  Acción principal
+                </AText>
+                <View style={{
+                  flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10,
+                }}
+                >
+                  {[
+                    ...RULE_ACTION_OPTIONS,
+                    ...(RULE_ACTION_OPTIONS.some((opt) => opt.type === actionType)
+                      ? []
+                      : [{ type: actionType, label: actionType }]),
+                  ].map((opt) => {
+                    const selected = actionType === opt.type;
+                    return (
+                      <TouchableOpacity
+                        key={opt.type}
+                        onPress={() => setActionType(opt.type)}
+                        style={{
+                          paddingHorizontal: 10,
+                          paddingVertical: 7,
+                          borderRadius: 10,
+                          backgroundColor: selected ? colors.primary : colors.surfaceElevated,
+                        }}
+                      >
+                        <AText fontSize={11} bold color={selected ? primaryContrast : colors.text}>
+                          {opt.label}
+                        </AText>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+                <TextInput
+                  value={actionValue}
+                  onChangeText={setActionValue}
+                  placeholder="Valor de la acción"
+                  placeholderTextColor={colors.textSecondary}
+                  style={inputStyle}
+                />
+              </>
+            ) : (
+              <>
+                <TextInput
+                  value={categoryName}
+                  onChangeText={setCategoryName}
+                  placeholder={translate('rules_field_category')}
+                  placeholderTextColor={colors.textSecondary}
+                  style={inputStyle}
+                />
+                <TextInput
+                  value={budgetName}
+                  onChangeText={setBudgetName}
+                  placeholder={translate('rules_field_budget')}
+                  placeholderTextColor={colors.textSecondary}
+                  style={inputStyle}
+                />
+              </>
+            )}
 
             <TouchableOpacity
               disabled={saving}
-              onPress={handleCreateRule}
+              onPress={handleSaveRule}
               style={{
                 backgroundColor: colors.primary,
                 borderRadius: 12,
@@ -858,7 +1315,7 @@ export default function AutomationRulesScreen() {
                 <ActivityIndicator color={primaryContrast} />
               ) : (
                 <AText fontSize={14} bold color={primaryContrast}>
-                  {translate('rules_save')}
+                  {editingRule ? 'Guardar cambios' : translate('rules_save')}
                 </AText>
               )}
             </TouchableOpacity>

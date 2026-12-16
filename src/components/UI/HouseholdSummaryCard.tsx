@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Pressable,
+  Share,
   View,
 } from 'react-native';
 import { useDispatch, useSelector } from 'react-redux';
@@ -10,6 +11,7 @@ import * as Haptics from 'expo-haptics';
 import { RootDispatch, RootState } from '../../store';
 import { useThemeColors } from '../../lib/common';
 import { usePrivateNumberFormat } from '../../lib/use-private-number-format';
+import { formatHouseholdSettlementShareText } from '../../lib/summary-export';
 import { AGlassCard, ASkeleton, AText } from './ALibrary';
 import HouseholdActionModal, { HouseholdActionType } from './HouseholdActionModal';
 
@@ -29,6 +31,7 @@ export default function HouseholdSummaryCard() {
   const selectedBrandStyle = useSelector(
     (state: RootState) => state.configuration.selectedBrandStyle || colors.brandStyleOrange,
   );
+  const hideBalance = useSelector((state: RootState) => Boolean(state.configuration.hideBalance));
 
   const [modalVisible, setModalVisible] = useState(false);
   const [modalAction, setModalAction] = useState<HouseholdActionType>('contribute');
@@ -138,6 +141,33 @@ export default function HouseholdSummaryCard() {
   const netSettlement = metrics?.netBalanceFromBToA || 0;
   const recentHousehold = (snapshot?.entries || []).slice(0, 3);
 
+  const handleShare = async () => {
+    Haptics.selectionAsync().catch();
+    const accountName = snapshot?.fundAccount?.name || household.householdAccountName || 'Cuenta del Hogar';
+    const message = formatHouseholdSettlementShareText(
+      {
+        accountName,
+        currencyCode,
+        fundBalance,
+        totalContributions: metrics?.totalContributions || 0,
+        totalFundExpenses: metrics?.totalFundExpenses || 0,
+        effectiveContributionA: metrics?.effectiveContributionA,
+        effectiveContributionB: metrics?.effectiveContributionB,
+        netBalanceFromBToA: netSettlement,
+        splitLabel: modeLabel,
+      },
+      {
+        partnerAName: partnerA.name,
+        partnerBName: partnerB.name,
+        hideAmounts: hideBalance,
+      },
+    );
+    await Share.share({
+      title: `Fondo Común · ${accountName}`,
+      message,
+    });
+  };
+
   return (
     <View style={{ marginHorizontal: 16, marginBottom: 14 }}>
       <AGlassCard borderRadius={24} intensity={55} contentStyle={{ padding: 18 }}>
@@ -174,20 +204,45 @@ export default function HouseholdSummaryCard() {
             </View>
           </View>
 
-          <Pressable
-            onPress={openSettings}
-            style={{
-              width: 30,
-              height: 30,
-              borderRadius: 15,
-              alignItems: 'center',
-              justifyContent: 'center',
-              backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
-            }}
-            accessibilityLabel="Configurar Fondo Común"
-          >
-            <Ionicons name="settings-outline" size={15} color={colors.textSecondary} />
-          </Pressable>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Pressable
+              onPress={handleShare}
+              hitSlop={{
+                top: 10, bottom: 10, left: 10, right: 10,
+              }}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 15,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Compartir resumen del Fondo Común"
+            >
+              <Ionicons name="share-outline" size={15} color={colors.textSecondary} />
+            </Pressable>
+
+            <Pressable
+              onPress={openSettings}
+              hitSlop={{
+                top: 10, bottom: 10, left: 10, right: 10,
+              }}
+              style={{
+                width: 30,
+                height: 30,
+                borderRadius: 15,
+                alignItems: 'center',
+                justifyContent: 'center',
+                backgroundColor: isDark ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.05)',
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Configurar Fondo Común"
+            >
+              <Ionicons name="settings-outline" size={15} color={colors.textSecondary} />
+            </Pressable>
+          </View>
         </View>
 
         {/* Saldo del Fondo + Gasto del mes */}
