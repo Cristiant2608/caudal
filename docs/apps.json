@@ -22,6 +22,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "1.2.0",
+          "date": "2026-12-16T17:58:32Z",
+          "localizedDescription": "Caudal v1.2.0 release. See https://github.com/Cristiant2608/caudal/releases/tag/v1.2.0 for full changelog.",
+          "downloadURL": "https://github.com/Cristiant2608/caudal/releases/download/v1.2.0/caudal-1.2.0-unsigned.ipa",
+          "size": 20055016,
+          "minOSVersion": "17.0",
+          "sha256": "6a4b2768529d7670c472820567f47236530698a9411b3d8fadae034781595858"
+        },
+        {
           "version": "1.1.0",
           "date": "2026-12-16T16:35:00Z",
           "localizedDescription": "1-Tap Uncategorized Triage, Firefly III Rule Preview & Editing, Receipt Photo Attachments, redesigned Obsidian + Emerald Lock Screen & Home Screen widgets, Native Share Sheet exports, and automated tag-based GitHub Releases.",
