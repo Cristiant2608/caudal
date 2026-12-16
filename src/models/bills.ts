@@ -2,6 +2,8 @@ import { createModel } from '@rematch/core';
 import moment from 'moment/moment';
 import { RootModel } from './index';
 import { TransactionType } from './transactions';
+import { evaluateFireflyCapabilities } from '../lib/firefly-version';
+import { fetchSubscriptionsWithFallback } from '../lib/subscriptions-adapter';
 
 export type BillType = {
   id: string,
@@ -64,19 +66,37 @@ export default createModel<RootModel>()({
             end,
           },
         },
+        configuration: {
+          serverVersion,
+          apiVersion,
+        },
       } = rootState;
 
-      const { data: bills } = await dispatch.configuration.apiFetch({ url: `/api/v1/bills?start=${start}&end=${end}` }) as { data: BillType[] };
+      const capabilities = evaluateFireflyCapabilities({
+        version: serverVersion,
+        apiVersion,
+      });
+      const preferSubscriptions = capabilities.isKnown
+        ? capabilities.supportsSubscriptionsEndpoint
+        : true;
+
+      const { data: bills } = await fetchSubscriptionsWithFallback(
+        dispatch.configuration.apiFetch,
+        `start=${start}&end=${end}`,
+        preferSubscriptions,
+      );
 
       const { data: transactions } = await dispatch.configuration.apiFetch({ url: `/api/v1/transactions?start=${start}&end=${end}` }) as { data: TransactionType[] };
 
-      const billTransactions = transactions.reduce((acc, transaction) => {
+      const billTransactions = transactions.reduce<Record<string, number>>((acc, transaction) => {
         transaction.attributes.transactions.forEach((split) => {
-          if (split.billId) {
-            if (!acc[split.billId]) {
-              acc[split.billId] = 0;
+          const subscriptionOrBillId = split.billId
+            || (split as unknown as { subscriptionId?: string }).subscriptionId;
+          if (subscriptionOrBillId) {
+            if (!acc[subscriptionOrBillId]) {
+              acc[subscriptionOrBillId] = 0;
             }
-            acc[split.billId] += parseFloat(split.amount);
+            acc[subscriptionOrBillId] += parseFloat(split.amount);
           }
         });
         return acc;

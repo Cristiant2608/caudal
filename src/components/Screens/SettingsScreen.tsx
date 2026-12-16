@@ -359,6 +359,22 @@ export default function SettingsScreen({ navigation }: ScreenType) {
       color: '#3B82F6',
       route: 'AutomationRulesScreen',
     },
+    {
+      key: 'recurring',
+      title: 'Pagos Recurrentes',
+      subtitle: 'Suscripciones y cobros',
+      icon: 'repeat-outline' as const,
+      color: '#14B8A6',
+      route: 'RecurringPaymentsScreen',
+    },
+    {
+      key: 'reconciliation',
+      title: 'Conciliación',
+      subtitle: 'Duplicados y pendientes',
+      icon: 'checkmark-done-outline' as const,
+      color: '#8B5CF6',
+      route: 'ReconciliationInboxScreen',
+    },
   ];
 
   return (

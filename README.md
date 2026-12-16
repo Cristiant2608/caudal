@@ -32,6 +32,12 @@
   </table>
 </div>
 
+## What's New in v1.3.0
+
+- **Firefly III 6.7+ Subscriptions & Recurring Transactions** — Dual `/api/v1/subscriptions` adapter (with automatic fallback to `/api/v1/bills` on older servers), full Recurring Transactions management (pause/resume and 1-tap trigger with confirmation), and a unified 30-day upcoming payments timeline.
+- **Firefly III Server Version Detection (`/api/v1/about`)** — Automatically detects Firefly III `>= 6.7.0` capabilities (subscriptions, fixed credit card payment dates, and rule previews) and shows a clear upgrade hint on older instances.
+- **Reconciliation & Duplicate Detection Inbox** — Detects candidate duplicate transactions across sync channels with side-by-side comparison (dismiss or delete with confirmation) and a safe review-and-confirm reconciliation modal warning that Firefly III locks amount edits once reconciled.
+
 ## What's New in v1.2.0
 
 - **AltStore / SideStore Automatic Source (`docs/apps.json`)** — Add Caudal's official source once in SideStore or AltStore to install and receive automatic updates on every GitHub Release.

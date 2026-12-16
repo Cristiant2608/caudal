@@ -10,12 +10,14 @@ import transactions from './transactions';
 import piggyBanks from './piggyBanks';
 import quickAccess from './quickAccess';
 import household from './household';
+import recurrences from './recurrences';
 
 export interface RootModel extends Models<RootModel> {
   quickAccess: typeof quickAccess
   household: typeof household
   accounts: typeof accounts
   bills: typeof bills
+  recurrences: typeof recurrences
   piggyBanks : typeof piggyBanks
   budgets: typeof budgets
   categories: typeof categories
@@ -30,6 +32,7 @@ export const models: RootModel = {
   household,
   accounts,
   bills,
+  recurrences,
   piggyBanks,
   budgets,
   categories,
