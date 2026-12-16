@@ -24,7 +24,11 @@ function addMoney(left, right) {
     const text = scale ? `${digits.slice(0, -scale)}.${digits.slice(-scale)}`.replace(/\.?0+$/, '') : digits;
     return `${units < 0 ? '-' : ''}${text}`;
 }
-const negateMoney = (value) => (value.startsWith('-') ? value.slice(1) : `-${value}`);
+const negateMoney = (value) => {
+    if (value === '0' || value === '-0')
+        return '0';
+    return value.startsWith('-') ? value.slice(1) : `-${value}`;
+};
 exports.negateMoney = negateMoney;
 function summarizeMovements(groups) {
     const currencies = Object.create(null);
@@ -37,7 +41,7 @@ function summarizeMovements(groups) {
         group.attributes.transactions.forEach((split) => {
             if (!['deposit', 'withdrawal'].includes(split.type))
                 return;
-            const code = split.currency_code || split.currencyCode;
+            const code = (split.currency_code || split.currencyCode || '').trim().toUpperCase();
             if (!code)
                 throw new Error('Missing transaction currency');
             const amount = addMoney('0', split.amount).replace(/^-/, '');
@@ -48,7 +52,7 @@ function summarizeMovements(groups) {
                 row.income = addMoney(row.income, amount);
             else {
                 row.spent = addMoney(row.spent, amount);
-                const category = split.category_name || split.categoryName;
+                const category = (split.category_name || split.categoryName || '').trim();
                 if (category)
                     row.categories[category] = addMoney(row.categories[category] || '0', amount);
                 else {
