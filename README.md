@@ -15,6 +15,23 @@
 
 **Caudal** is a self-hosted, zero-telemetry iOS mobile client for [Firefly III](https://github.com/firefly-iii/firefly-iii). Designed with an Obsidian + Emerald calm-fintech aesthetic and native iOS ergonomics, Caudal connects directly to your own Firefly III instance—no cloud intermediary, no analytics, and no crash trackers.
 
+## Screenshots
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="docs/screenshots/dashboard.jpg" alt="Caudal Dashboard with Privacy Mode" width="260" /><br />
+        <sub><strong>Dashboard</strong> — Net Worth, Cash Flow &amp; Privacy Mode</sub>
+      </td>
+      <td align="center">
+        <img src="docs/screenshots/settings.jpg" alt="Caudal Settings & Personalization" width="260" /><br />
+        <sub><strong>Settings</strong> — Quick Access, Shared Household, Rules &amp; Privacy</sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
 ## What's New in v1.2.0
 
 - **AltStore / SideStore Automatic Source (`docs/apps.json`)** — Add Caudal's official source once in SideStore or AltStore to install and receive automatic updates on every GitHub Release.
