@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import axios from 'axios';
 import { useDispatch, useSelector } from 'react-redux';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
@@ -21,6 +22,9 @@ import {
   HouseholdSplitMode,
   PartnerId,
 } from '../../lib/household-split';
+import { getHouseholdToken } from '../../lib/household-client';
+import { HouseholdHttpClient } from '../../lib/household-v2';
+import HouseholdV2Section from '../UI/HouseholdV2Section';
 
 export default function HouseholdSettingsScreen({ navigation }) {
   const { colors, colorScheme } = useThemeColors();
@@ -29,7 +33,36 @@ export default function HouseholdSettingsScreen({ navigation }) {
 
   const household = useSelector((state: RootState) => state.household);
   const backendURL = useSelector((state: RootState) => state.configuration.backendURL);
+  const hideBalance = useSelector((state: RootState) => state.configuration.hideBalance);
+  const currentCode = useSelector((state: RootState) => state.currencies.currentCode || 'COP');
   const primaryContrast = colors.primaryContrast || '#FFFFFF';
+  const [householdClient, setHouseholdClient] = useState<HouseholdHttpClient | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!household.enabled || !backendURL || !household.profileKey || !household.householdUserId) {
+      setHouseholdClient(null);
+      return () => { active = false; };
+    }
+    getHouseholdToken(household.profileKey, household.householdUserId)
+      .then((token) => {
+        if (!active || !token) return;
+        const cleanBase = backendURL.replace(/\/+$/, '');
+        setHouseholdClient(axios.create({
+          baseURL: cleanBase,
+          timeout: 15000,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+        }));
+      })
+      .catch(() => {
+        if (active) setHouseholdClient(null);
+      });
+    return () => { active = false; };
+  }, [household.enabled, backendURL, household.profileKey, household.householdUserId]);
 
   const [tokenInput, setTokenInput] = useState('');
   const [accountName, setAccountName] = useState(household.householdAccountName || 'Cuenta del Hogar');
@@ -444,6 +477,18 @@ export default function HouseholdSettingsScreen({ navigation }) {
             </>
           )}
         </Pressable>
+
+        {household.enabled && householdClient && (
+          <HouseholdV2Section
+            client={householdClient}
+            metrics={household.metrics}
+            partnerA={household.partnerA}
+            partnerB={household.partnerB}
+            currencyCode={currentCode}
+            currencySymbol="$"
+            hideBalance={hideBalance}
+          />
+        )}
 
         {household.enabled && (
         <Pressable

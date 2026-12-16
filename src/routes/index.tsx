@@ -60,6 +60,8 @@ import MonthlySummaryScreen from '../components/Screens/MonthlySummaryScreen';
 import AutomationRulesScreen from '../components/Screens/AutomationRulesScreen';
 import RecurringPaymentsScreen from '../components/Screens/RecurringPaymentsScreen';
 import ReconciliationInboxScreen from '../components/Screens/ReconciliationInboxScreen';
+import BudgetsAndGoalsScreen from '../components/Screens/BudgetsAndGoalsScreen';
+import LiabilitiesHubScreen from '../components/Screens/LiabilitiesHubScreen';
 
 // UI components
 import NavigationHeader from '../components/UI/NavigationHeader';
@@ -758,6 +760,32 @@ export default function Index() {
             options={{
               headerShown: true,
               headerTitle: 'Conciliación y Duplicados',
+              headerLeft: HeaderClose,
+              headerTintColor: colors.text,
+              headerTransparent: Platform.select({ ios: true, android: false }),
+              headerBlurEffect: Platform.select({ ios: colorScheme === 'dark' ? 'dark' : 'light' }),
+              headerStyle: Platform.select({ android: { backgroundColor: colors.tileBackgroundColor } }),
+            }}
+          />
+          <ModalStack.Screen
+            name="BudgetsAndGoalsScreen"
+            component={BudgetsAndGoalsScreen}
+            options={{
+              headerShown: true,
+              headerTitle: 'Presupuestos y Metas',
+              headerLeft: HeaderClose,
+              headerTintColor: colors.text,
+              headerTransparent: Platform.select({ ios: true, android: false }),
+              headerBlurEffect: Platform.select({ ios: colorScheme === 'dark' ? 'dark' : 'light' }),
+              headerStyle: Platform.select({ android: { backgroundColor: colors.tileBackgroundColor } }),
+            }}
+          />
+          <ModalStack.Screen
+            name="LiabilitiesHubScreen"
+            component={LiabilitiesHubScreen}
+            options={{
+              headerShown: true,
+              headerTitle: 'Tarjetas y Deudas',
               headerLeft: HeaderClose,
               headerTintColor: colors.text,
               headerTransparent: Platform.select({ ios: true, android: false }),

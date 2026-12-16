@@ -51,6 +51,13 @@ import RecurringBillsHub from '../UI/RecurringBillsHub';
 import SavingsGoalsHub from '../UI/SavingsGoalsHub';
 import CreditCardsHub from '../UI/CreditCardsHub';
 import MiniSparkline from '../UI/MiniSparkline';
+import DashboardCustomizerModal from '../UI/DashboardCustomizerModal';
+import {
+  DashboardWidgetConfig,
+  DEFAULT_DASHBOARD_LAYOUT,
+  loadDashboardLayout,
+  saveDashboardLayout,
+} from '../../lib/dashboard-layout';
 
 const EXTRA_SCROLL_PADDING = 130;
 
@@ -814,9 +821,11 @@ function InsightBudgets() {
 function PageSelector({
   activePage,
   onSelectPage,
+  onOpenCustomizer,
 }: {
   activePage: number;
   onSelectPage: (index: number) => void;
+  onOpenCustomizer: () => void;
 }) {
   const { colors, colorScheme } = useThemeColors();
   const isDark = colorScheme === 'dark';
@@ -880,6 +889,32 @@ function PageSelector({
           </TouchableOpacity>
         );
       })}
+      <TouchableOpacity
+        onPress={() => {
+          Haptics.selectionAsync().catch();
+          onOpenCustomizer();
+        }}
+        accessibilityRole="button"
+        accessibilityLabel="Personalizar tablero"
+        style={{
+          minHeight: 40,
+          paddingHorizontal: 12,
+          paddingVertical: 6,
+          borderRadius: 20,
+          borderCurve: 'continuous',
+          backgroundColor: isDark ? 'rgba(16, 185, 129, 0.14)' : 'rgba(16, 185, 129, 0.10)',
+          borderWidth: 0.5,
+          borderColor: 'rgba(16, 185, 129, 0.35)',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 5,
+        }}
+      >
+        <Ionicons name="options-outline" size={14} color={colors.brandSuccess || '#10B981'} />
+        <AText fontSize={12} bold color={colors.brandSuccess || '#10B981'}>
+          Personalizar
+        </AText>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -893,6 +928,28 @@ export default function HomeScreen() {
   const dispatch = useDispatch<RootDispatch>();
 
   const [activePage, setActivePage] = useState(0);
+  const [dashboardLayout, setDashboardLayout] = useState<DashboardWidgetConfig[]>(() => [...DEFAULT_DASHBOARD_LAYOUT]);
+  const [customizerVisible, setCustomizerVisible] = useState(false);
+
+  useEffect(() => {
+    loadDashboardLayout()
+      .then((loaded) => setDashboardLayout(loaded))
+      .catch(() => {});
+  }, []);
+
+  const handleLayoutChange = useCallback((nextLayout: DashboardWidgetConfig[]) => {
+    setDashboardLayout(nextLayout);
+    saveDashboardLayout(nextLayout).catch(() => {});
+  }, []);
+
+  const showNetWorth = useMemo(
+    () => dashboardLayout.find((w) => w.id === 'netWorth')?.visible ?? true,
+    [dashboardLayout],
+  );
+  const showIntelligence = useMemo(
+    () => dashboardLayout.find((w) => w.id === 'intelligence')?.visible ?? true,
+    [dashboardLayout],
+  );
 
   useEffect(() => {
     (async () => {
@@ -949,13 +1006,14 @@ export default function HomeScreen() {
             backgroundColor: colors.backgroundColor,
           }}
         >
-          <SureNetWorthCard />
+          {showNetWorth && <SureNetWorthCard />}
           <PageSelector
             activePage={activePage}
             onSelectPage={(index) => {
               setActivePage(index);
               viewPagerRef?.current?.setPage(index);
             }}
+            onOpenCustomizer={() => setCustomizerVisible(true)}
           />
         </View>
 
@@ -985,7 +1043,7 @@ export default function HomeScreen() {
               },
             )}
           >
-            <FinancialOverview key="overview" />
+            <FinancialOverview key="overview" showIntelligence={showIntelligence} />
             <AssetsAccounts key="1" />
             <InsightCategories key="2" />
             <InsightBudgets key="3" />
@@ -993,9 +1051,15 @@ export default function HomeScreen() {
             <SavingsGoalsHub key="5" />
           </AnimatedPagerView>
         </View>
+        <DashboardCustomizerModal
+          visible={customizerVisible}
+          layout={dashboardLayout}
+          onChangeLayout={handleLayoutChange}
+          onClose={() => setCustomizerVisible(false)}
+        />
       </ErrorBoundary>
     </AView>
-  ), [colors, activePage, safeAreaInsets.top]));
+  ), [colors, activePage, safeAreaInsets.top, showNetWorth, showIntelligence, customizerVisible, dashboardLayout, handleLayoutChange]));
 }
 
 export { getAccountDisplayBalance };

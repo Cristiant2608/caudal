@@ -32,6 +32,16 @@
   </table>
 </div>
 
+## What's New in v2.0.0
+
+- **Firefly III 6.7+ Subscriptions, Recurrences & Server Capability Detection** — Dual `/api/v1/subscriptions` adapter (automatic fallback to `/api/v1/bills`), Recurring Transactions screen (30-day timeline, pause/resume, 1-tap trigger), and automatic `GET /api/v1/about` version check.
+- **Reconciliation & Duplicate Detection Inbox** — Side-by-side duplicate comparison (dismiss or delete with confirmation) and a safe review-and-confirm reconciliation modal warning that Firefly III locks amount edits once reconciled.
+- **Financial Intelligence Engine** — End-of-month cash flow projection, 3-month rolling unusual spending anomaly alerts, and real emergency runway calculation strictly isolated by currency.
+- **Editable Budgets & Interactive Piggy Banks** — Create/update monthly Firefly III budget limits and add/withdraw/create savings goals right from your iPhone.
+- **Credit Cards Pro, Installments & Liabilities Hub** — Statement payment countdowns, utilization tiers, installment progress (`3/12`), and a dedicated Loans/Debts/Mortgages hub with 1-tap payment prefill.
+- **Shared Household Fund 2.0** — Shared category budgets, joint savings goals, and 1-tap settlement with native iOS Share Sheet receipts—strictly isolated from personal Net Worth.
+- **Modular Customizable Dashboard & Interactive Charts** — Show, hide, and reorder dashboard widgets with 3 presets (*Complete*, *Minimalist*, *Savings Focus*) plus touch-scrubbing charts with haptic feedback.
+
 ## What's New in v1.3.0
 
 - **Firefly III 6.7+ Subscriptions & Recurring Transactions** — Dual `/api/v1/subscriptions` adapter (with automatic fallback to `/api/v1/bills` on older servers), full Recurring Transactions management (pause/resume and 1-tap trigger with confirmation), and a unified 30-day upcoming payments timeline.

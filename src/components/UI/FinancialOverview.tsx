@@ -33,6 +33,11 @@ import SureLiabilityTracker from './SureLiabilityTracker';
 import HouseholdSummaryCard from './HouseholdSummaryCard';
 import WhisperTopSpendingCard from './WhisperTopSpendingCard';
 import AiWidgetsSection from './AiWidgetsSection';
+import FinancialIntelligenceCard from './FinancialIntelligenceCard';
+import {
+  computeRealRunway,
+  projectMonthEndCashFlow,
+} from '../../lib/financial-intelligence';
 
 const BLOCK_LABEL_KEYS: Record<DashboardBlockId, string> = {
   cashflow: 'block_cashflow',
@@ -45,7 +50,11 @@ const BLOCK_LABEL_KEYS: Record<DashboardBlockId, string> = {
   recent: 'block_recent',
 };
 
-export default function FinancialOverview() {
+export default function FinancialOverview({
+  showIntelligence = true,
+}: {
+  showIntelligence?: boolean;
+} = {}) {
   const { colors, colorScheme } = useThemeColors();
   const isDark = colorScheme === 'dark';
   const navigation = useNavigation();
@@ -56,6 +65,10 @@ export default function FinancialOverview() {
 
   const accounts = useSelector((state: RootState) => state.accounts.accounts);
   const budgets = useSelector((state: RootState) => state.budgets.budgets);
+  const earned = useSelector((state: RootState) => state.firefly.earned);
+  const spent = useSelector((state: RootState) => state.firefly.spent);
+  const currentCode = useSelector((state: RootState) => state.currencies.currentCode || 'COP');
+  const hideBalance = useSelector((state: RootState) => state.configuration.hideBalance);
   const useCreditCardRunningBalance = useSelector((state: RootState) => state.configuration.useCreditCardRunningBalance);
   const scope = useSelector(selectSummaryScope);
   const dismissedSummaryMonth = useSelector((state: RootState) => state.configuration.dismissedByScope?.[scope] || '');
@@ -72,6 +85,38 @@ export default function FinancialOverview() {
     [prevMonthKey],
   );
   const showSummaryBanner = !!scope && dismissedSummaryMonth !== prevMonthKey;
+
+  const intelligenceData = useMemo(() => {
+    const activeEarned = earned?.find((e) => e.currencyCode === currentCode) || earned?.[0];
+    const activeSpent = spent?.find((s) => s.currencyCode === currentCode) || spent?.[0];
+    const currentIncome = Math.abs(parseFloat(activeEarned?.monetaryValue || '0') || 0);
+    const currentExpense = Math.abs(parseFloat(activeSpent?.monetaryValue || '0') || 0);
+    const currencySymbol = accounts.find((a) => a.attributes.currencyCode === currentCode)?.attributes.currencySymbol || '$';
+    const now = moment();
+    const liquidAssets = accounts
+      .filter((a) => a.attributes.currencyCode === currentCode
+        && a.attributes.accountRole !== 'ccAsset'
+        && a.attributes.type?.toLowerCase() !== 'liabilities'
+        && a.attributes.type?.toLowerCase() !== 'liability')
+      .reduce((sum, a) => sum + Math.max(0, parseFloat(a.attributes.currentBalance || '0') || 0), 0);
+
+    const projection = projectMonthEndCashFlow({
+      currentIncome,
+      currentExpense,
+      remainingRecurringIncome: 0,
+      remainingRecurringExpense: 0,
+      dayOfMonth: now.date(),
+      daysInMonth: now.daysInMonth(),
+      currencyCode: currentCode,
+    });
+    const runway = computeRealRunway({
+      liquidAssets,
+      monthlyBurnRate: projection.projectedExpense > 0 ? projection.projectedExpense : currentExpense,
+      excludedHouseholdBalance: 0,
+      currencyCode: currentCode,
+    });
+    return { projection, runway, currencySymbol };
+  }, [earned, spent, accounts, currentCode]);
 
   const blockOrder = useMemo<DashboardBlockId[]>(() => {
     const base = Array.isArray(savedOrder) && savedOrder.length > 0
@@ -167,6 +212,21 @@ export default function FinancialOverview() {
           />
         )}
       >
+        {showIntelligence && (
+          <View style={{ marginHorizontal: 16, marginBottom: 14 }}>
+            <FinancialIntelligenceCard
+              projection={intelligenceData.projection}
+              anomalies={[]}
+              runway={intelligenceData.runway}
+              currencySymbol={intelligenceData.currencySymbol}
+              hideBalance={hideBalance}
+              onPressDetails={() => {
+                navigation.dispatch(CommonActions.navigate({ name: 'MonthlySummaryScreen' }));
+              }}
+            />
+          </View>
+        )}
+
         {/* Banner descartable de Resumen Mensual estilo Whisper Money */}
         {showSummaryBanner && (
           <View style={{ marginHorizontal: 16, marginBottom: 12 }}>

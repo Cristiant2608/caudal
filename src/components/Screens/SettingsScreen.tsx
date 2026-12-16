@@ -375,6 +375,22 @@ export default function SettingsScreen({ navigation }: ScreenType) {
       color: '#8B5CF6',
       route: 'ReconciliationInboxScreen',
     },
+    {
+      key: 'budgetsGoals',
+      title: 'Presupuestos y Metas',
+      subtitle: 'Límites y alcancías',
+      icon: 'flag-outline' as const,
+      color: '#10B981',
+      route: 'BudgetsAndGoalsScreen',
+    },
+    {
+      key: 'liabilities',
+      title: 'Tarjetas y Deudas',
+      subtitle: 'Cuotas y préstamos',
+      icon: 'card-outline' as const,
+      color: '#EC4899',
+      route: 'LiabilitiesHubScreen',
+    },
   ];
 
   return (
