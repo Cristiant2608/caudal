@@ -24,6 +24,12 @@ import {
   requestReminderPermissions,
   syncLocalReminders,
 } from '../../lib/local-reminders';
+import { sendTestAutoSyncNotification } from '../../lib/auto-sync-alerts';
+import {
+  registerAutoSyncBackgroundTask,
+  runAutoSyncNotificationCheck,
+  unregisterAutoSyncBackgroundTask,
+} from '../../lib/auto-sync-background-task';
 import {
   AccentColorPreference,
   ColorSchemePreference,
@@ -173,7 +179,9 @@ export default function SettingsScreen({ navigation }: ScreenType) {
   const languagePreference = useSelector((state: RootState) => state.configuration.languagePreference || 'system');
   const accentColorPreference = useSelector((state: RootState) => state.configuration.accentColorPreference || 'emerald');
   const localRemindersEnabled = useSelector((state: RootState) => state.configuration.localRemindersEnabled ?? false);
+  const autoSyncNotificationsEnabled = useSelector((state: RootState) => state.configuration.autoSyncNotificationsEnabled ?? true);
   const [remindersUpdating, setRemindersUpdating] = useState(false);
+  const [autoSyncUpdating, setAutoSyncUpdating] = useState(false);
   const remindersUpdatingRef = useRef(false);
 
   const {
@@ -677,7 +685,6 @@ export default function SettingsScreen({ navigation }: ScreenType) {
           icon={<Ionicons name="notifications-outline" size={17} color="#fff" />}
           iconBg="#8B5CF6"
           label="Recordatorios locales"
-          isLast
           rightElement={(
             <Switch
               disabled={remindersUpdating}
@@ -686,6 +693,72 @@ export default function SettingsScreen({ navigation }: ScreenType) {
               onValueChange={handleToggleLocalReminders}
               value={localRemindersEnabled}
             />
+          )}
+        />
+        <SettingRow
+          icon={<Ionicons name="sync-circle-outline" size={17} color="#fff" />}
+          iconBg="#10B981"
+          label="Avisar movimientos automáticos"
+          rightElement={(
+            <Switch
+              disabled={autoSyncUpdating}
+              thumbColor="#ffffff"
+              trackColor={{ false: '#767577', true: colors.primary }}
+              onValueChange={async (nextValue) => {
+                if (autoSyncUpdating) return;
+                setAutoSyncUpdating(true);
+                Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch();
+                try {
+                  if (nextValue) {
+                    const granted = await requestReminderPermissions();
+                    if (!granted) {
+                      dispatch.configuration.setAutoSyncNotificationsEnabled(false);
+                      Alert.alert(
+                        'Permiso de notificaciones',
+                        'Activa las notificaciones para Caudal en Ajustes de iOS para recibir avisos de movimientos automáticos.',
+                      );
+                      return;
+                    }
+                    dispatch.configuration.setAutoSyncNotificationsEnabled(true);
+                    await registerAutoSyncBackgroundTask();
+                    runAutoSyncNotificationCheck().catch(() => {});
+                  } else {
+                    dispatch.configuration.setAutoSyncNotificationsEnabled(false);
+                    await unregisterAutoSyncBackgroundTask();
+                  }
+                } finally {
+                  setAutoSyncUpdating(false);
+                }
+              }}
+              value={autoSyncNotificationsEnabled}
+            />
+          )}
+        />
+        <SettingRow
+          icon={<Ionicons name="paper-plane-outline" size={17} color="#fff" />}
+          iconBg="#0EA5E9"
+          label="Probar notificación de movimiento"
+          isLast
+          onPress={async () => {
+            Haptics.selectionAsync().catch();
+            const granted = await requestReminderPermissions();
+            if (!granted) {
+              Alert.alert(
+                'Permiso requerido',
+                'Activa las notificaciones para Caudal en Ajustes de iOS primero.',
+              );
+              return;
+            }
+            const ok = await sendTestAutoSyncNotification({
+              hideBalance,
+              hideMerchants: hideTransactionDescriptions,
+            });
+            if (!ok) {
+              Alert.alert('No disponible', 'No se pudo enviar la notificación de prueba en este dispositivo.');
+            }
+          }}
+          rightElement={(
+            <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
           )}
         />
       </SettingSection>

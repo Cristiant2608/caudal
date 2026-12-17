@@ -39,6 +39,7 @@ import {
   TransactionAttachment,
   uploadTransactionAttachment,
 } from '../../lib/attachments';
+import { markLocalManualTransactionId } from '../../lib/auto-sync-alerts';
 
 const EMPTY_SPLITS: TransactionSplitType[] = [];
 
@@ -624,8 +625,16 @@ export default function TransactionForm({
           if (priorEdit) {
             await persist();
             pending = true;
-          } else if (method === 'POST') await dispatch.configuration.apiPost({ url, body });
-          else await dispatch.configuration.apiPut({ url, body });
+          } else if (method === 'POST') {
+            const created = await dispatch.configuration.apiPost({ url, body }) as {
+              data?: { id?: string | number };
+            } | undefined;
+            if (created?.data?.id !== undefined && created?.data?.id !== null) {
+              markLocalManualTransactionId(String(created.data.id)).catch(() => {});
+            }
+          } else {
+            await dispatch.configuration.apiPut({ url, body });
+          }
         } catch (error) {
           const status = (error as { response?: { status?: number } })?.response?.status;
           if (status && status < 500 && status !== 408 && status !== 429) throw error;

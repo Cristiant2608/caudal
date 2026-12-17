@@ -32,6 +32,10 @@
   </table>
 </div>
 
+## What's New in v2.1.0
+
+- **Native iOS Auto-Sync Transaction Notifications** — Caudal checks for newly registered automatic transactions (from bank email sync, Apple Pay Shortcuts, or recurring rules) via iOS Background App Refresh (`UIBackgroundModes: ["fetch"]`) and on foreground return, delivering detailed native Caudal notifications (amount, merchant, account, and category) while excluding local manual entries and respecting Privacy Mode.
+
 ## What's New in v2.0.0
 
 - **Firefly III 6.7+ Subscriptions, Recurrences & Server Capability Detection** — Dual `/api/v1/subscriptions` adapter (automatic fallback to `/api/v1/bills`), Recurring Transactions screen (30-day timeline, pause/resume, 1-tap trigger), and automatic `GET /api/v1/about` version check.

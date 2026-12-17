@@ -65,6 +65,7 @@ type ConfigurationStateType = {
   dashboardBlockOrder: DashboardBlockId[]
   hiddenDashboardBlocks: DashboardBlockId[]
   localRemindersEnabled: boolean
+  autoSyncNotificationsEnabled: boolean
 }
 
 type FireflyIIIApiResponse = {
@@ -131,6 +132,7 @@ const INITIAL_STATE = {
   dashboardBlockOrder: DEFAULT_DASHBOARD_BLOCK_ORDER,
   hiddenDashboardBlocks: [],
   localRemindersEnabled: false,
+  autoSyncNotificationsEnabled: true,
 } as ConfigurationStateType;
 
 export default createModel<RootModel>()({
@@ -321,6 +323,13 @@ export default createModel<RootModel>()({
       return {
         ...state,
         localRemindersEnabled,
+      };
+    },
+
+    setAutoSyncNotificationsEnabled(state, autoSyncNotificationsEnabled: boolean): ConfigurationStateType {
+      return {
+        ...state,
+        autoSyncNotificationsEnabled,
       };
     },
 
