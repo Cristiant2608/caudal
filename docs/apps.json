@@ -22,6 +22,15 @@
       "category": "utilities",
       "versions": [
         {
+          "version": "2.1.0",
+          "date": "2026-12-17T17:04:59Z",
+          "localizedDescription": "Caudal v2.1.0 release. See https://github.com/Cristiant2608/caudal/releases/tag/v2.1.0 for full changelog.",
+          "downloadURL": "https://github.com/Cristiant2608/caudal/releases/download/v2.1.0/caudal-2.1.0-unsigned.ipa",
+          "size": 20213695,
+          "minOSVersion": "17.0",
+          "sha256": "053d783b72964be1a7f03689bb70b0cf60fd0e3dc973f7e46b401c36fb8a64b3"
+        },
+        {
           "version": "2.0.0",
           "date": "2026-12-16T21:09:38Z",
           "localizedDescription": "Caudal v2.0.0 release. See https://github.com/Cristiant2608/caudal/releases/tag/v2.0.0 for full changelog.",
